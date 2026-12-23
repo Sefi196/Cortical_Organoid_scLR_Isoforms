@@ -5,7 +5,7 @@ subtitle: "Fig. 2A–D · Fig. S4 · Fig. S5"
 
 ```{r}
 source("R/_common.R")
-LC <- "analysis/figures/fig2/landscape_checks"; F2 <- "analysis/figures/fig2/fig2_broad_v2"; S5 <- "analysis/figures/figS5"
+LC <- "analysis/figures/fig2/landscape_checks"; F2 <- "analysis/figures/fig2/fig2_broad_v2"; S5 <- "analysis/figures/figS5"; S5B <- "analysis/figures/figS5_label_fix_2026-12-23"
 g <- read_out(file.path(LC, "f2_gene_detection.csv")); i <- read_out(file.path(LC, "f2_isoform_detection.csv"))
 det <- function(d) d$total_counts >= 5 & d$n_cells >= 5
 sq <- read_out("output/sqanti/remove_unknownstrand_classification_no_mt.txt", select = c("isoform", "structural_category"))
@@ -28,7 +28,7 @@ Starting data: the merged object `output/seurat_objects/no_mt_iso_assays/harm_is
 | 3 | `Rscript code/rebuild_isoform_df_ensembl_canonical.R` | biotype and Ensembl canonical status of every isoform |
 | 4 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_05_build_figure2.R` | Fig. 2 page (panels A–D, G–H) |
 | 5 | Fig. S4: the notebook and two scripts in [S4](#s4-highly-expressed-novel-isoforms) | Fig. S4 |
-| 6 | Fig. S5: `novel_exon_enrich.qmd`, then `s5_01`, `s5_02`, `s5_08`, `s5_04` in `analysis/figures/figS5/` | Fig. S5 |
+| 6 | Fig. S5: `novel_exon_enrich.qmd`, then `s5_01`, `s5_02`, `s5_08` in `analysis/figures/figS5/`, then `analysis/figures/figS5_label_fix_2026-12-23/s5_04b_build_figS5_label_fix.R` | Fig. S5 |
 
 Step 4 builds the whole Figure 2 page and needs the outputs of the [marker](fig2_markers.qmd) and [DGE/DTE/DTU](fig2_differences.qmd) pages for panels E–H.
 :::
@@ -204,13 +204,14 @@ files_table(
 :::
 
 ::: {.callout-tip collapse="true" icon="false"}
-## Code · s5_01, s5_02, s5_08 and s5_04 (Fig. S5)
+## Code · s5_01, s5_02, s5_08 and s5_04b (Fig. S5)
 ```{r}
 files_table(
-  script = "analysis/figures/figS5/s5_04_build_figS5.R",
-  run = paste0("Rscript analysis/figures/figS5/", c("s5_01_exon_structure.R", "s5_02_pseudobulk_cache.R", "s5_08_peak_lineage.R", "s5_04_build_figS5.R"), collapse = "\n"),
+  script = file.path(S5B, "s5_04b_build_figS5_label_fix.R"),
+  run = paste(c(paste0("Rscript analysis/figures/figS5/", c("s5_01_exon_structure.R", "s5_02_pseudobulk_cache.R", "s5_08_peak_lineage.R")),
+                "Rscript analysis/figures/figS5_label_fix_2026-12-23/s5_04b_build_figS5_label_fix.R"), collapse = "\n"),
   writes = c(file.path(S5, "s5_novel_exon_loci.csv"), file.path(S5, "s5_novel_isoform_classes.csv"), file.path(S5, "s5_08_peak_lineage.csv"),
-             file.path(S5, "FigS5_novel_exons.pdf")))
+             file.path(S5B, "FigS5_novel_exons.pdf")))
 ```
 ::: {.panel-tabset}
 ### s5_01 (loci, structure)
@@ -234,18 +235,18 @@ files_table(
 #| filename: "analysis/figures/figS5/s5_08_peak_lineage.R"
 #| code: !expr script_code("analysis/figures/figS5/s5_08_peak_lineage.R")
 ```
-### s5_04 (figure)
+### s5_04b (figure)
 ```{r}
 #| eval: false
 #| echo: true
-#| filename: "analysis/figures/figS5/s5_04_build_figS5.R"
-#| code: !expr script_code("analysis/figures/figS5/s5_04_build_figS5.R")
+#| filename: "analysis/figures/figS5_label_fix_2026-12-23/s5_04b_build_figS5_label_fix.R"
+#| code: !expr script_code("analysis/figures/figS5_label_fix_2026-12-23/s5_04b_build_figS5_label_fix.R")
 ```
 :::
 :::
 
 ```{r}
-panel(file.path(S5, "FigS5_novel_exons.pdf"))
+panel(file.path(S5B, "FigS5_novel_exons.pdf"))
 ```
 
 ::: {.callout-note collapse="true" icon="false"}
@@ -254,7 +255,7 @@ panel(file.path(S5, "FigS5_novel_exons.pdf"))
 lt <- loci[, .(Loci = .N), by = .(`Novel exon loci` = class)][, `%` := round(100 * Loci / sum(Loci), 1)]
 lt <- rbind(lt, data.table(`Novel exon loci` = "  internal microexons (< 50 nt)", Loci = loci[class != "Terminal only" & length < 50, .N], `%` = NA))
 show_table(lt)
-cls <- read_out(file.path(S5, "s5_novel_isoform_classes.csv"))
+cls <- read_out(file.path(S5, "s5_novel_isoform_classes.csv"))[class == "Splice-different only", class := "Splice-difference only"][]
 show_table(cls[, .(`Novel isoforms` = .N), by = .(Class = class)][, `%` := round(100 * `Novel isoforms` / sum(`Novel isoforms`), 1)])
 pk <- read_out(file.path(S5, "s5_08_peak_lineage.csv"))
 show_table(pk[, .(Class = class, n, `Broad cell type` = lineage, `Observed %` = round(observed_pct, 1),
