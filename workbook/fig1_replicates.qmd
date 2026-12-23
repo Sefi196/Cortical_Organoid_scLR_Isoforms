@@ -1,0 +1,168 @@
+---
+title: "Figure 1 · Replicate organoids"
+subtitle: "Fig. 1F · Fig. S2C · Fig. S3C"
+---
+
+```{r}
+source("R/_common.R")
+mj <- read_out("analysis/figures/fig1/fig1F_mean_jsd_by_age.csv")
+pm <- read_out("analysis/figures/fig1/fig1F_replicate_permanova.csv")
+b_same <- mj[level == "broad" & age != "different ages"]
+pb <- pm[level == "broad"]
+```
+
+::: {.lead-in}
+How alike are organoids of the same age? Each organoid's cell-type composition was compared with every other organoid's using the Jensen–Shannon divergence (JSD: 0 = identical, 1 = no cell type shared). Across the nine broad cell types, organoids of the same age differ by a mean JSD of `r paste(sprintf("%.3f", b_same$mean_jsd), collapse = ", ")` (1, 3 and 6 months), against `r sprintf("%.2f–%.2f", pb$jsd_diff_min, pb$jsd_diff_max)` between organoids of different ages. Age explains `r sprintf("%.0f%%", 100 * pb$r2_age)` of the variation in composition (exact PERMANOVA over all `r pb$n_labelings` ways of grouping the eight organoids, P = `r sprintf("%.4f", pb$p_exact)`).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Every script runs from the project folder. The only input is the table of cells per cell type in each organoid, written by step 1 from the three per-time-point objects ([Cell types at each time point](fig1_cell_types.qmd)).
+
+| | Command (from the project folder) | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/figures/fig1/build_fig1DE_umaps_composition.R` | cells per cell type per organoid |
+| 2 | `Rscript analysis/figures/fig1/fig1E_replicate_composition_stats.R` | JSD for every pair of organoids, sampling null, confidence intervals |
+| 3 | `Rscript analysis/figures/fig1/fig1F_replicate_permanova.R` | exact PERMANOVA |
+| 4 | `Rscript analysis/figures/fig1/build_fig1F_broad_composition_and_figS2C.R` | Fig. 1F, Fig. S2C, mean JSD per age |
+| 5 | `Rscript analysis/figures/figS2_S3/build_figS2_replicate_composition.R` | Fig. S3C |
+:::
+
+## [1F]{.panel-tag} Broad cell types in each organoid
+
+The share of each organoid's cells in the nine broad cell types ("Other" = cell types outside the groups). The bracket over each age gives the mean JSD between that age's organoids (one pair at 1 month, three pairs at 3 and 6 months).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_fig1F_broad_composition_and_figS2C.R
+```{r}
+files_table(
+  script = "analysis/figures/fig1/build_fig1F_broad_composition_and_figS2C.R",
+  reads = c("analysis/figures/fig1/fig1E_cells_per_celltype_organoid.csv" = "build_fig1DE_umaps_composition.R",
+            "analysis/figures/fig1/fig1E_replicate_jsd_pairs.csv" = "fig1E_replicate_composition_stats.R (cross-check)",
+            "code/broad_celltype_groups.R" = ""),
+  writes = c("analysis/figures/fig1/Fig1F_broad_composition_mean_jsd.pdf", "analysis/figures/figS2_S3/FigS2C_celltype_composition_jsd.pdf",
+             "analysis/figures/fig1/fig1F_mean_jsd_by_age.csv"),
+  time = "seconds")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig1/build_fig1F_broad_composition_and_figS2C.R"
+#| code: !expr script_code("analysis/figures/fig1/build_fig1F_broad_composition_and_figS2C.R")
+```
+:::
+
+```{r}
+panel("analysis/figures/fig1/Fig1F_broad_composition_mean_jsd.pdf")
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · mean JSD per age
+```{r}
+show_table(mj[, .(Level = ifelse(level == "broad", "9 broad cell types + Other", "22 cell types"), Organoids = age, Pairs = n_pairs,
+                  `Mean JSD` = round(mean_jsd, 3), Range = sprintf("%.3f–%.3f", min_jsd, max_jsd), `Each pair` = pairs)])
+table_path("analysis/figures/fig1/fig1F_mean_jsd_by_age.csv")
+```
+:::
+
+## How the JSD was tested
+
+Each pair of organoids was compared with what sampling alone gives: the cells of the two organoids were pooled and split again at random at their original sizes (2,000 times), and 95% confidence intervals come from resampling cells within each organoid. Whether age groups the organoids was tested with an exact PERMANOVA on √JSD, over all 560 ways of assigning the eight organoids to groups of two, three and three.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · fig1E_replicate_composition_stats.R (JSD, null, intervals)
+```{r}
+files_table(
+  script = "analysis/figures/fig1/fig1E_replicate_composition_stats.R",
+  reads = c("analysis/figures/fig1/fig1E_cells_per_celltype_organoid.csv" = "build_fig1DE_umaps_composition.R",
+            "code/broad_celltype_groups.R" = ""),
+  writes = c("analysis/figures/fig1/fig1E_replicate_jsd_pairs.csv", "analysis/figures/fig1/fig1E_replicate_mi_by_age.csv"),
+  time = "~1 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig1/fig1E_replicate_composition_stats.R"
+#| code: !expr script_code("analysis/figures/fig1/fig1E_replicate_composition_stats.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · fig1F_replicate_permanova.R (exact PERMANOVA)
+```{r}
+files_table(
+  script = "analysis/figures/fig1/fig1F_replicate_permanova.R",
+  reads = c("analysis/figures/fig1/fig1E_replicate_jsd_pairs.csv" = "fig1E_replicate_composition_stats.R"),
+  writes = "analysis/figures/fig1/fig1F_replicate_permanova.csv", time = "seconds")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig1/fig1F_replicate_permanova.R"
+#| code: !expr script_code("analysis/figures/fig1/fig1F_replicate_permanova.R")
+```
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · PERMANOVA and same-age pairs
+```{r}
+show_table(pm[, .(Level = ifelse(level == "broad", "9 broad cell types + Other", "22 cell types"), `R² (age)` = round(r2_age, 3),
+                  `pseudo-F` = round(pseudo_F, 1), `Exact P` = fmt_p(p_exact),
+                  `JSD, same age` = sprintf("%.3f–%.3f", jsd_same_min, jsd_same_max),
+                  `JSD, different ages` = sprintf("%.2f–%.2f", jsd_diff_min, jsd_diff_max),
+                  `Pairs different from sampling noise` = replicate_pairs_different_from_sampling_noise)])
+table_path("analysis/figures/fig1/fig1F_replicate_permanova.csv")
+jp <- read_out("analysis/figures/fig1/fig1E_replicate_jsd_pairs.csv")[same_age == TRUE]
+show_table(jp[, .(Level = level, Pair = paste(a, b, sep = " vs "), JSD = round(jsd_bits, 3), `95% CI` = sprintf("%.3f–%.3f", jsd_ci_lo, jsd_ci_hi),
+                  `Sampling null, 95th pct` = round(null_95, 4), `Permutation P` = fmt_p(perm_p), `% of cells that differ` = round(tvd_pct, 1))],
+           max_static = 20)
+table_path("analysis/figures/fig1/fig1E_replicate_jsd_pairs.csv")
+```
+:::
+
+## [S2C]{.panel-tag} All 22 cell types in each organoid
+
+The same composition with every annotated cell type; the bracket gives the range of JSD between organoids of the same age. Drawn by the same script as Fig. 1F.
+
+```{r}
+panel("analysis/figures/figS2_S3/FigS2C_celltype_composition_jsd.pdf", width = 60)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · cells of each cell type in each organoid
+```{r}
+cnt <- read_out("analysis/figures/fig1/fig1E_cells_per_celltype_organoid.csv")
+long <- melt(cnt, id.vars = c("age", "org"), variable.name = "Cell type", value.name = "n")
+wide <- dcast(long, `Cell type` ~ org, value.var = "n", fun.aggregate = sum)
+wide[, Total := rowSums(.SD), .SDcols = -1]; setorder(wide, -Total)
+show_table(wide, max_static = 30)
+table_path("analysis/figures/fig1/fig1E_cells_per_celltype_organoid.csv")
+```
+:::
+
+## [S3C]{.panel-tag} JSD between every pair of organoids
+
+JSD for all 28 pairs of organoids, nine broad cell types (left) and 22 cell types (right); organoids of the same age are outlined.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_figS2_replicate_composition.R
+```{r}
+files_table(
+  script = "analysis/figures/figS2_S3/build_figS2_replicate_composition.R",
+  reads = c("analysis/figures/fig1/fig1E_replicate_jsd_pairs.csv" = "fig1E_replicate_composition_stats.R",
+            "analysis/figures/figS2_S3/figS2_S3_cache.rds" = "build_figS2_S3.R",
+            "code/broad_celltype_groups.R" = ""),
+  writes = "analysis/figures/figS2_S3/FigS2_organoid_similarity_jsd.pdf", time = "~20 s",
+  note = "The file name keeps the figure number of an earlier layout. With FIGS2_COMBINED=1 the same script draws Fig. S2B.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS2_S3/build_figS2_replicate_composition.R"
+#| code: !expr script_code("analysis/figures/figS2_S3/build_figS2_replicate_composition.R")
+```
+:::
+
+```{r}
+panel("analysis/figures/figS2_S3/FigS2_organoid_similarity_jsd.pdf", width = 60)
+```

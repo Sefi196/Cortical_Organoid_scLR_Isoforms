@@ -1,0 +1,141 @@
+---
+title: "org_1A – QC"
+freeze: true
+execute:
+  warning: false
+  message: false
+  eval: true
+  freeze: false
+params:
+  recompute_qc: false
+---
+
+```{r, echo=TRUE}
+library(here)
+library(stringr)
+library(readr)
+library(tibble)
+library(knitr)
+library(qs)
+
+# setup
+sample_id <- "org_1A"
+```
+
+## FLAMES output summary stats per samples
+
+``` bash
+"data/blaze_outs"
+```
+
+## **Knee Plot**
+
+```{r, echo=TRUE}
+knitr::include_graphics(here("data", "blaze_outs", sample_id, "knee_plot.png"))
+```
+
+## **Summary stats blaze**
+
+```{r, echo=TRUE}
+summary_path <- here("data", "blaze_outs", sample_id, "summary.txt")
+
+cat(
+  paste(readLines(summary_path), collapse = "\n"),
+  sep = ""
+)
+```
+
+## **Saturation**
+
+```{r, echo=TRUE}
+knitr::include_graphics(here("data", "blaze_outs", sample_id, paste0(sample_id, "_saturation_curve.png")))
+
+```
+
+## **Gene QC**
+
+```{r, echo=TRUE, message=FALSE}
+out_dir <- here("output", "qc", sample_id)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+qs_path      <- file.path(out_dir, paste0(sample_id, "_qc_results.qs"))
+
+
+qc_fun_path <- here("code", "gene_QC_function_auto.R")
+stopifnot(file.exists(qc_fun_path))
+cat("QC function script:\n", qc_fun_path, "\n")
+mtime <- file.info(qc_fun_path)$mtime
+cat("Last modified:\n",
+    format(as.POSIXct(mtime, tz="UTC"), "%Y-%m-%d %H:%M:%S UTC"),
+    "\n\n")
+
+source(qc_fun_path)
+
+
+```
+
+Run QC function - run this once and save the file. We will load the qs file and generate plots.
+
+```{r, echo=TRUE}
+if (isTRUE(params$recompute_qc) || !file.exists(qs_path)) {
+
+  counts_path <- here("data", "gene_counts", paste0(sample_id, "_gene_count_gene_symbol.csv"))
+  stopifnot(file.exists(counts_path))
+
+  df <- read.csv(counts_path, row.names = 1, check.names = FALSE)
+  df[is.na(df)] <- 0
+
+  qc_res <- NULL
+  invisible(capture.output({
+    qc_res <- perform_qc_filtering(
+      count.matrix=df,
+      min.features=2500,
+      max.features=15000,
+      npc=15,
+      cluster_res=0.7,
+      project=sample_id,
+      MT=10,
+      doublet_rate=0.016
+    )
+  }, type = "output"))
+
+  qsave(qc_res, qs_path, preset="fast")
+  cat("QC recomputed and saved to:", qs_path, "\n")
+
+} else {
+  cat("QC not recomputed. Using existing:", qs_path, "\n")
+}
+```
+
+Load the results object
+
+```{r, echo=TRUE}
+qc_res <- qread(qs_path)
+
+qc_info <- file.info(qs_path)
+
+knitr::kable(data.frame(
+  file    = basename(qs_path),
+  mtime   = qc_info$mtime,
+  size_mb = round(qc_info$size / 1024^2, 2)
+))
+
+```
+
+```{r, echo=TRUE}
+knitr::kable(qc_res$summary_metrics_df)
+
+```
+
+```{r doublet table, echo=TRUE}
+knitr::kable(qc_res$doublet_table)
+```
+
+```{r, echo=TRUE, message=TRUE, warning=TRUE, paged.print=TRUE, fig.width=15, fig.height=5}
+print(qc_res$pre_qc_panel)
+
+```
+
+```{r, echo=TRUE, message=TRUE, warning=TRUE, paged.print=TRUE, fig.width=15, fig.height=10}
+print(qc_res$post_qc_panel)
+
+```

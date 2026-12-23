@@ -1,0 +1,200 @@
+---
+title: "Figure 5 · Disorder scores by cell type (scDRS)"
+subtitle: "Fig. 5C–E · Fig. S12 · Fig. S13 · Table S8"
+---
+
+```{r}
+source("R/_common.R")
+RWS <- "analysis/iso_enrichment/risk_where_expressed"; RW <- "output/risk_where_expressed"; F5 <- "analysis/figures/fig5"
+DIS <- c("SCZ", "BD", "MDD", "ASD", "ADHD")
+sc <- read_out(file.path(RW, "scdrs_v2/weighted_ctrl10000/scdrs_group_results_SCZ_BD_MDD_ASD_ADHD.csv"))
+bm <- new.env(); sys.source(fp("code/broad_celltype_groups.R"), envir = bm); ct17 <- names(bm$BROAD_MAP)
+z <- dcast(sc[grouping == "celltype" & group %in% ct17, .(set, group, assoc_mcz)], group ~ set, value.var = "assoc_mcz")
+z <- z[match(ct17, group), c("group", DIS), with = FALSE]
+top <- sapply(DIS, function(d) display_ct(z$group[which.max(z[[d]])]))
+r <- cor(as.matrix(z[, ..DIS]))
+```
+
+::: {.lead-in}
+Each cell was scored for each disorder with scDRS, from the expression of that disorder's risk isoforms against 10,000 matched control sets. The highest-scoring cell type differs between disorders (SCZ: `r top[["SCZ"]]`; BD: `r top[["BD"]]`; MDD: `r top[["MDD"]]`; ASD: `r top[["ASD"]]`; ADHD: `r top[["ADHD"]]`). Across the 17 cell types, the SCZ and ASD profiles are anticorrelated (r = `r sprintf("%.2f", r["SCZ", "ASD"])`) and the BD and MDD profiles positively correlated (r = `r sprintf("%.2f", r["BD", "MDD"])`).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the risk lists ([Risk isoforms in the atlas](fig5_atlas.qmd)), the merged object ([Data processing](proc_final_objects.qmd)) and the URD segments ([reference tree](fig3_tree.qmd)). scDRS runs in its own Python environment (`py_env_scdrs`, scDRS v1.0.2).
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/iso_enrichment/risk_where_expressed/rw38a_export_for_scdrs.R` | counts and cell metadata for scDRS |
+| 2 | `rw38c_risk_isoform_weights.R`, `rw38d_add_urd_segment.R`, `rw38e_scdrs_input_v2.R` (same folder) | weights, URD segments, final inputs |
+| 3 | `SCDRS_DIR=output/risk_where_expressed/scdrs_v2 WEIGHTED=1 N_CTRL=10000 SETS=SCZ,BD,MDD,ASD,ADHD TQDM_DISABLE=1 py_env_scdrs/bin/python -I analysis/iso_enrichment/risk_where_expressed/rw38_scdrs.py` | cell scores and group results |
+| 4 | `FIG5_GROUPS=old FIG5_C_H=58 FIG5_D_H=80 FIG5_C_FILE=analysis/figures/fig5/fig5_panel_C_where_when_broadcol.pdf FIG5_D_FILE=analysis/figures/fig5/fig5_panel_D_compare_broadcol.pdf FIG5_SCDRS_FILE=output/risk_where_expressed/scdrs_v2/weighted_ctrl10000/scdrs_group_results_SCZ_BD_MDD_ASD_ADHD.csv Rscript analysis/figures/fig5/build_fig5_panel_CDEF.R` | Fig. 5C–E |
+| 5 | `Rscript analysis/figures/fig5/build_fig5_supp_urd_segment_scdrs.R` | Fig. S12 |
+| 6 | `TQDM_DISABLE=1 py_env_scdrs/bin/python -I analysis/iso_enrichment/risk_where_expressed/rw60_few_drivers.py`, then `rw61_driver_table.R` and `analysis/figures/fig5/build_fig5_driver_landscape.R` | Table S8, Fig. S13 |
+:::
+
+## scDRS
+
+Input: raw isoform counts of all 9,613 cells (isoforms detected in ≥ 10 cells), log-normalised to 10,000 per cell. Risk isoforms are weighted by their largest isoform- or transcript-level TWAS |Z| (otherwise the Z equivalent of the smallest Mendelian randomisation P, or the list median for colocalisation-only isoforms; capped at 10). Covariate: isoforms detected per cell. Scores are summarised by cell type, organoid age and URD segment (`downstream_group_analysis`); results are reported for the 17 cell types present in at least two organoids.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rw38a, rw38c, rw38d, rw38e (inputs) and rw38_scdrs.py
+```{r}
+files_table(script = file.path(RWS, "rw38_scdrs.py"),
+            run = "SCDRS_DIR=output/risk_where_expressed/scdrs_v2 WEIGHTED=1 N_CTRL=10000 SETS=SCZ,BD,MDD,ASD,ADHD TQDM_DISABLE=1 \\\n  py_env_scdrs/bin/python -I analysis/iso_enrichment/risk_where_expressed/rw38_scdrs.py",
+            writes = file.path(RW, "scdrs_v2/weighted_ctrl10000/scdrs_group_results_SCZ_BD_MDD_ASD_ADHD.csv"))
+```
+::: {.panel-tabset}
+### rw38a
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw38a_export_for_scdrs.R"
+#| code: !expr script_code(file.path(RWS, "rw38a_export_for_scdrs.R"))
+```
+### rw38c
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw38c_risk_isoform_weights.R"
+#| code: !expr script_code(file.path(RWS, "rw38c_risk_isoform_weights.R"))
+```
+### rw38d
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw38d_add_urd_segment.R"
+#| code: !expr script_code(file.path(RWS, "rw38d_add_urd_segment.R"))
+```
+### rw38e
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw38e_scdrs_input_v2.R"
+#| code: !expr script_code(file.path(RWS, "rw38e_scdrs_input_v2.R"))
+```
+### rw38_scdrs.py
+```{python}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw38_scdrs.py"
+#| code: !expr script_code(file.path(RWS, "rw38_scdrs.py"))
+```
+:::
+:::
+
+## [5C]{.panel-tag} Where and when: scores by cell type and age
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_fig5_panel_CDEF.R (Fig. 5C–E)
+```{r}
+files_table(script = file.path(F5, "build_fig5_panel_CDEF.R"),
+            run = "FIG5_GROUPS=old FIG5_C_H=58 FIG5_D_H=80 \\\n  FIG5_C_FILE=analysis/figures/fig5/fig5_panel_C_where_when_broadcol.pdf \\\n  FIG5_D_FILE=analysis/figures/fig5/fig5_panel_D_compare_broadcol.pdf \\\n  FIG5_SCDRS_FILE=output/risk_where_expressed/scdrs_v2/weighted_ctrl10000/scdrs_group_results_SCZ_BD_MDD_ASD_ADHD.csv \\\n  Rscript analysis/figures/fig5/build_fig5_panel_CDEF.R",
+            writes = c(file.path(F5, "fig5_panel_C_where_when_broadcol.pdf"), file.path(F5, "fig5_panel_D_compare_broadcol.pdf")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig5/build_fig5_panel_CDEF.R"
+#| code: !expr script_code(file.path(F5, "build_fig5_panel_CDEF.R"))
+```
+:::
+
+```{r}
+panel(file.path(F5, "fig5_panel_C_where_when_broadcol.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · scDRS z by cell type and age
+```{r}
+ages <- dcast(sc[grouping == "time_point", .(set, group, assoc_mcz)], group ~ set, value.var = "assoc_mcz")[, c("group", DIS), with = FALSE]
+x <- rbind(z, ages)[, (DIS) := lapply(.SD, round, 1), .SDcols = DIS][, group := display_ct(group)]
+setnames(x, "group", "Cell type or age"); show_table(x, max_static = 25)
+table_path(file.path(RW, "scdrs_v2/weighted_ctrl10000/scdrs_group_results_SCZ_BD_MDD_ASD_ADHD.csv"))
+```
+:::
+
+## [5D–E]{.panel-tag} Comparing disorders
+
+D: Pearson correlation of the disorders' scDRS z across the 17 cell types. E: two pairs of disorders, cell type by cell type.
+
+```{r}
+panel(file.path(F5, "fig5_panel_D_compare_broadcol.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · correlation between disorders
+```{r}
+rr <- round(r, 2); rr[upper.tri(rr, diag = TRUE)] <- NA
+show_table(data.table(` ` = rownames(rr), as.data.table(rr))[, ADHD := NULL][])
+```
+:::
+
+## [S12]{.panel-tag} Scores along the URD tree
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_fig5_supp_urd_segment_scdrs.R
+```{r}
+files_table(script = file.path(F5, "build_fig5_supp_urd_segment_scdrs.R"), writes = file.path(F5, "fig5_supp_urd_segment_scdrs.pdf"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig5/build_fig5_supp_urd_segment_scdrs.R"
+#| code: !expr script_code(file.path(F5, "build_fig5_supp_urd_segment_scdrs.R"))
+```
+:::
+
+```{r}
+panel(file.path(F5, "fig5_supp_urd_segment_scdrs.pdf"), width = 80)
+```
+
+## [S13]{.panel-tag} The isoforms behind each profile · [Table S8]{.panel-tag}
+
+Each isoform's contribution to a disorder's lean towards its three highest-scoring cell types: its scDRS weight × (mean covariate-corrected expression in those cell types − in all other cells), as a share of all positive contributions. Scores were then recomputed without the top 10 or top 50 contributors.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rw60_few_drivers.py, rw61_driver_table.R and build_fig5_driver_landscape.R
+```{r}
+files_table(script = file.path(F5, "build_fig5_driver_landscape.R"),
+            run = "TQDM_DISABLE=1 py_env_scdrs/bin/python -I analysis/iso_enrichment/risk_where_expressed/rw60_few_drivers.py\nRscript analysis/iso_enrichment/risk_where_expressed/rw61_driver_table.R\nRscript analysis/figures/fig5/build_fig5_driver_landscape.R",
+            writes = c("output/sups/Supplementary_Table_Fig5_risk_isoform_drivers_drop_test.csv", file.path(F5, "fig5_driver_landscape.pdf")))
+```
+::: {.panel-tabset}
+### rw60
+```{python}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw60_few_drivers.py"
+#| code: !expr script_code(file.path(RWS, "rw60_few_drivers.py"))
+```
+### rw61
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw61_driver_table.R"
+#| code: !expr script_code(file.path(RWS, "rw61_driver_table.R"))
+```
+### figure
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig5/build_fig5_driver_landscape.R"
+#| code: !expr script_code(file.path(F5, "build_fig5_driver_landscape.R"))
+```
+:::
+:::
+
+```{r}
+panel(file.path(F5, "fig5_driver_landscape.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · scores without the top contributors (Table S8)
+```{r}
+dt <- read_out("output/sups/Supplementary_Table_Fig5_risk_isoform_drivers_drop_test.csv")
+show_table(dt[, .(Disorder = disorder, Test = test, `Isoforms scored` = isoforms_scored, `Top three cell types` = display_ct_text(top3_celltypes),
+                  `Mean z, top three` = mean_z_top3, `r with full profile` = r_with_full_profile, `Top cell type after` = display_ct_text(top_celltype_after))], max_static = 20)
+table_path("output/sups/Supplementary_Table_Fig5_risk_isoform_drivers_drop_test.csv")
+```
+:::

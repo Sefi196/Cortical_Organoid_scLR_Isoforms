@@ -1,0 +1,202 @@
+---
+title: "Data processing · Isoform assay and final objects"
+subtitle: "Isoform counts added · annotations carried over · all stages merged · mitochondrial isoforms removed"
+---
+
+```{r}
+source("R/_common.R")
+fs <- read_out("analysis/processing_checks/pc02_isoform_feature_summary.csv")
+tot <- setNames(sub("^.*: ", "", readLines(fp("analysis/processing_checks/pc02b_isoform_total.txt"))[-1]),
+                sub(":.*$", "", readLines(fp("analysis/processing_checks/pc02b_isoform_total.txt"))[-1]))
+cat_ <- read_out("longviewsc_atlas/build/edge_cases/gene_catalogue.csv")
+nomt <- c("one_month" = "harm_iso_one_month_no_mt.qs", "three_month" = "harm_iso_three_month_no_mt.qs",
+          "six_month" = "harm_iso_six_month_no_mt.qs", "all" = "harm_iso_all_stages_no_mt.qs")
+```
+
+::: {.lead-in}
+Isoform counts were added to each time point's object for the cells that passed QC, the cell-type labels were carried over, and the three time points were merged. Last, the `r fs$removed[1]` mitochondrial isoforms were removed from the isoform data. The four objects this produces are the starting point of every figure.
+:::
+
+::: {.callout-note icon="false"}
+## The four objects every figure starts from
+```{r}
+#| results: asis
+cat(paste0("- `", file.path("output/seurat_objects/no_mt_iso_assays", nomt), "`  (", c("1 month, 2,498 cells", "3 months, 4,320 cells",
+           "6 months, 2,795 cells", "all three, 9,613 cells"), ")", collapse = "\n"))
+```
+Each holds gene-level counts (`RNA` assay) and isoform counts (`iso` assay), the Harmony UMAP, and the annotated cell types (`celltype`).
+:::
+
+::: {.callout-important icon="false"}
+## Notes: what the isoform data contain
+- **Mitochondrial isoforms removed.** `r fs$removed[1]` isoforms of mitochondrial genes (`MT-…`; 56 of them novel) were removed from the isoform data (`r fmt(fs$isoforms_before[1])` → `r fmt(fs$isoforms_after[1])` isoforms). Mitochondrial genes keep their gene-level counts, which QC used (% mitochondrial reads).
+- **Novel genes and isoforms.** Novel genes found by Bambu (`BambuGene…`) were left out when the isoform tables were made ([Reads to counts](proc_reads_to_counts.qmd)). The final data hold `r fmt(fs$novel_bambu_isoforms[1])` novel isoforms (`BambuTx…`): `r fmt(fs$novel_bambu_isoforms[1] - 11)` of annotated genes, and the single transcripts of 11 unstranded novel genes (`unstranded.Gene…`; one of them has no reads), which have isoform counts but no gene-level counts.
+- **Isoforms with reads.** Of the `r fmt(as.numeric(tot[["isoforms_in_assay"]]))` isoforms in the data, `r fmt(as.numeric(tot[["with_reads"]]))` have at least one read in the 9,613 cells (`r fmt(as.numeric(tot[["novel_with_reads"]]))` of the novel isoforms).
+- **Genes at the two levels.** `r fmt(nrow(cat_))` genes have counts at one level or both. `r fmt(cat_[n_loci == 0, .N])` have gene-level counts but no isoforms: mostly low-count lncRNAs, pseudogenes and small RNAs, plus the mitochondrial genes. `r fmt(cat_[!(in_gene_list), .N])` have isoform counts but no gene-level counts (the 10 unstranded novel genes with reads among them).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Every step runs from the project folder.
+
+| | Step | Command | Makes |
+|---|---|---|---|
+| 1 | Add isoform counts (each time point) | `quarto render analysis/add_isoform_counts/<1,3,6>_month_add_iso_assay.qmd --execute` | `output/seurat_objects/<stage>/harm_iso_<stage>.qs` |
+| 2 | Carry over the cell types (no saved script; code below) | see *Code · carrying over the cell types* | `harm_iso_<stage>.with_meta*.qs` |
+| 3 | Merge the three time points | `quarto render analysis/integration/merge_integration_all_timepoints.qmd --execute` | `merged_all_stages/merged_rna_iso_all_stages_updated_subclusters.qs` |
+| 4 | Add lineage labels (no saved script; code below) | see *Code · merged object* | `merged_all_stages/merged_all_broad_inter.qs` |
+| 5 | Remove mitochondrial isoforms (all four objects) | `quarto render analysis/mt_filtered_iso_assays/add_mt_filtered_iso_assays.qmd --execute` | `no_mt_iso_assays/*_no_mt.qs` |
+:::
+
+## 1 · Isoform counts added to each time point
+
+For each time point, the isoform tables of its organoids are read, restricted to the cells that passed QC, and added to the integrated object as the `iso` assay. Isoform PCA, UMAP and Harmony are computed too (used only as checks).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · 1_month_add_iso_assay.qmd (3 and 6 months: the same, with their organoids)
+```{r}
+files_table(
+  script = "analysis/add_isoform_counts/1_month_add_iso_assay.qmd",
+  run = "quarto render analysis/add_isoform_counts/1_month_add_iso_assay.qmd --execute",
+  reads = c("data/isoform_counts/gene_symbol_oarfish_org_1A_counts.csv" = "Reads to counts (and org_1B)",
+            "output/seurat_objects/one_month/harm_one_month.qs" = "Integration"),
+  writes = "output/seurat_objects/one_month/harm_iso_one_month.qs", time = "~15 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/add_isoform_counts/1_month_add_iso_assay.qmd"
+#| code: !expr qmd_code("analysis/add_isoform_counts/1_month_add_iso_assay.qmd")
+```
+:::
+
+## 2 · Cell types carried over to the isoform objects
+
+The cell types were assigned on the gene-level objects ([Clustering and annotation](proc_annotation.qmd)) and then copied onto the objects that hold the isoform counts. No script was saved for this step; the code below reproduces it (checked against the saved objects: identical counts and embeddings).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · carrying over the cell types (reconstructed from the saved objects)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "Reconstructed: what was added to the saved objects (not a file in the project)"
+library(Seurat); library(qs)
+so <- "output/seurat_objects"   # run from the project folder
+
+# 1 and 3 months: two columns copied from the annotated gene-level object (same cells, same order)
+for (stage in c("one_month", "three_month")) {
+  iso <- qread(file.path(so, stage, paste0("harm_iso_", stage, ".qs")))          # step 1
+  ann <- qread(file.path(so, stage, paste0("harm_", stage, ".qs")))              # annotation notebook
+  iso$seurat_clusters_subclustered <- ann$seurat_clusters_subclustered
+  iso$celltype <- ann$celltype
+  qsave(iso, file.path(so, stage, paste0("harm_iso_", stage, ".with_meta.qs")))
+}
+
+# 6 months: the third-pass subcluster object, given the isoform assay of the earlier 6-month isoform object,
+# then the final subcluster -> cell type map in assign_cell_types_6_month.qmd (it saves this object as `obj`)
+obj <- qread(file.path(so, "six_month", "new_subclsutering_harm_six_month.qs"))        # gene_markers_6_month.qmd, third pass
+obj[["iso"]] <- qread(file.path(so, "six_month", "harm_iso_six_month_old_subclusters.qs"))[["iso"]]
+# ... map chunk of assign_cell_types_6_month.qmd, then qsave(obj, ".../six_month/harm_iso_six_month.with_meta_upadted_subclsutering.qs")
+```
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · the comparison of the saved objects
+```{r}
+#| results: asis
+cat("```\n", paste(readLines(fp("analysis/processing_checks/pc01_check_unscripted_objects.txt")), collapse = "\n"), "\n```\n\n", sep = "")
+cat("```\n", paste(readLines(fp("analysis/processing_checks/pc01c_six_month_final_object.txt")), collapse = "\n"), "\n```\n", sep = "")
+```
+:::
+
+## 3 · All time points merged
+
+The three annotated time-point objects are merged into one object of 9,613 cells (cell names prefixed with the time point). Lineage labels for the trajectory analyses were then added from the cell types. This was also done interactively; the labels are exactly the maps below (checked on the saved object).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · merge_integration_all_timepoints.qmd
+```{r}
+files_table(
+  script = "analysis/integration/merge_integration_all_timepoints.qmd",
+  run = "quarto render analysis/integration/merge_integration_all_timepoints.qmd --execute",
+  reads = c("output/seurat_objects/one_month/harm_iso_one_month.with_meta.qs" = "step 2",
+            "output/seurat_objects/three_month/harm_iso_three_month.with_meta.qs" = "step 2",
+            "output/seurat_objects/six_month/harm_iso_six_month.with_meta_upadted_subclsutering.qs" = "step 2"),
+  writes = "output/seurat_objects/merged_all_stages/merged_rna_iso_all_stages_updated_subclusters.qs",
+  note = "Shown: the merge (sections 1–3 of the notebook).")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/integration/merge_integration_all_timepoints.qmd"
+#| code: !expr qmd_code("analysis/integration/merge_integration_all_timepoints.qmd", to = "setup-and-load")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · merged object: lineage labels (reconstructed from the saved object)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "Reconstructed: the label maps (as in setup.r) that were added to merged_all_broad_inter.qs"
+lineage_map <- c("aRG" = "Progenitors", "aRG (cycling)" = "Progenitors", "oRG" = "Neural_Progenitors", "IPs" = "Neural_Progenitors",
+  "Progenitors neurons" = "Neural_Progenitors", "Subcortical progenitors" = "Progenitors", "oRG/Astroglia" = "Astroglia",
+  "Astroglia" = "Astroglia", "Oligo progenitors" = "Oligo", "DL PNs" = "Deep_layer", "Newborn DL PNs" = "Deep_layer",
+  "CFuPNs" = "Deep_layer", "Newborn CFuPNs" = "Deep_layer", "Preplate/Subplate Neurons" = "Other", "CPNs" = "Upper_layer",
+  "Newborn CPNs" = "Upper_layer", "IN progenitors" = "Interneurons", "Immature IN" = "Interneurons", "Cajal-Retzius" = "Other",
+  "CH" = "Other", "pre-delaminating Neural Crest" = "Other")
+broad_map <- c("aRG" = "Progenitors", "aRG (cycling)" = "Progenitors", "oRG" = "Progenitors", "IPs" = "Progenitors",
+  "Progenitors neurons" = "Neuron", "Subcortical progenitors" = "Other", "oRG/Astroglia" = "Astroglia", "Astroglia" = "Astroglia",
+  "Oligo progenitors" = "Oligo", "DL PNs" = "Neuron", "Newborn DL PNs" = "Neuron", "CFuPNs" = "Neuron", "Newborn CFuPNs" = "Neuron",
+  "Preplate/Subplate Neurons" = "Other", "CPNs" = "Neuron", "Newborn CPNs" = "Neuron", "IN progenitors" = "Neuron",
+  "Immature IN" = "Neuron", "Cajal-Retzius" = "Other", "CH" = "Other", "pre-delaminating Neural Crest" = "Other")
+merged$lineage     <- ifelse(merged$celltype %in% names(lineage_map), lineage_map[merged$celltype], "Other")
+merged$broad_class <- ifelse(merged$celltype %in% names(broad_map),   broad_map[merged$celltype],   "Other")
+# saved as output/seurat_objects/merged_all_stages/merged_all_broad_inter.qs
+```
+The nine broad cell types used in the figures are defined separately, in `code/broad_celltype_groups.R` (Fig. S2B).
+:::
+
+## 4 · Mitochondrial isoforms removed
+
+For each of the four objects, the isoform assay is rebuilt without isoforms of mitochondrial genes (gene symbol or feature name starting with `MT-`, or containing `-MT-`, e.g. `BambuTx16151-MT-CO2`), and the isoform PCA, UMAP and Harmony are recomputed. Gene-level counts, cells, cell types and the gene-level UMAPs are unchanged.
+
+```{r}
+show_table(fs[, .(`Time point` = c("1 month", "3 months", "6 months"), Cells = fmt(cells), `Isoforms before` = fmt(isoforms_before),
+                  `Isoforms after` = fmt(isoforms_after), Removed = removed, `All removed are MT genes` = removed_all_MT)])
+table_path("analysis/processing_checks/pc02_isoform_feature_summary.csv")
+```
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · add_mt_filtered_iso_assays.qmd
+```{r}
+files_table(
+  script = "analysis/mt_filtered_iso_assays/add_mt_filtered_iso_assays.qmd",
+  run = "quarto render analysis/mt_filtered_iso_assays/add_mt_filtered_iso_assays.qmd --execute",
+  reads = c("output/seurat_objects/one_month/harm_iso_one_month.with_meta.qs" = "step 2 (and 3 months, 6 months)",
+            "output/seurat_objects/merged_all_stages/merged_all_broad_inter.qs" = "step 4",
+            "output/isoform_gene_dict.csv" = "isoform annotation"),
+  writes = paste0("output/seurat_objects/no_mt_iso_assays/", nomt), time = "~30 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/mt_filtered_iso_assays/add_mt_filtered_iso_assays.qmd"
+#| code: !expr qmd_code("analysis/mt_filtered_iso_assays/add_mt_filtered_iso_assays.qmd")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · checks of the reconstructed steps
+```{r}
+files_table(
+  script = "analysis/processing_checks/pc02_export_stage_metadata.R",
+  run = paste("Rscript --vanilla analysis/processing_checks/pc01_check_unscripted_objects.R",
+              "Rscript --vanilla analysis/processing_checks/pc01c_six_month_final_object.R",
+              "Rscript --vanilla analysis/processing_checks/pc02_export_stage_metadata.R",
+              "Rscript --vanilla analysis/processing_checks/pc02b_isoform_total.R", sep = "\n"),
+  writes = c("analysis/processing_checks/pc01_check_unscripted_objects.txt", "analysis/processing_checks/pc01c_six_month_final_object.txt",
+             "analysis/processing_checks/pc02_isoform_feature_summary.csv", "analysis/processing_checks/pc02b_isoform_total.txt"),
+  time = "about 1 minute each", note = "These only read the saved objects; they change nothing.")
+```
+:::

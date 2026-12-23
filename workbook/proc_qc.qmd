@@ -1,0 +1,84 @@
+---
+title: "Data processing · Quality control"
+subtitle: "Cell filtering and doublet removal in each organoid"
+---
+
+```{r}
+source("R/_common.R")
+q <- read_out("output/sups/Supplementary_Table_1_sample_QC_sequencing_summary.csv")
+qt <- q[sample_id == "TOTAL"]; q <- q[sample_id != "TOTAL"]
+```
+
+::: {.lead-in}
+Each organoid was filtered on its own. Cells were kept with 2,500–15,000 genes detected and less than 10% mitochondrial reads, then doublets were removed with DoubletFinder (expected doublet rate 1.6%). Of `r fmt(qt$cells_before_QC)` barcodes called by BLAZE, `r fmt(qt$cells_after_QC_before_doublet_removal)` cells passed the filters and `r fmt(qt$cells_after_QC)` remained after removing `r qt$doublets_removed` doublets. These are the cells in every later analysis.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Inputs, per organoid: the gene-symbol count table `data/gene_counts/org_<organoid>_gene_count_gene_symbol.csv` and the BLAZE outputs in `data/blaze_outs/org_<organoid>/` ([Reads to counts](proc_reads_to_counts.qmd)).
+
+**Run order**: one notebook per organoid, identical apart from the organoid name. From the project folder:
+
+```
+quarto render analysis/qc/org_1A.qmd -P recompute_qc:true
+```
+
+(and likewise `org_1B`, `org_3A`, `org_3B`, `org_3C`, `org_6A`, `org_6B`, `org_6C`). With `recompute_qc:false`, the default, the notebook only reloads the saved results and redraws the plots.
+:::
+
+## Cells kept in each organoid
+
+```{r}
+show_table(q[, .(Organoid = sub("org_", "", sample_id), `Barcodes (BLAZE)` = fmt(cells_before_QC),
+                 `After QC filters` = fmt(cells_after_QC_before_doublet_removal), `Doublets removed` = doublets_removed,
+                 `Cells kept` = fmt(cells_after_QC), `% kept` = pct_cells_retained_after_QC_and_doublet,
+                 `Median genes per cell` = fmt(median_features_per_cell_after_QC), `Median % MT` = round(median_percent_MT_after_QC, 1))])
+table_path("output/sups/Supplementary_Table_1_sample_QC_sequencing_summary.csv")
+```
+
+## Before and after QC
+
+Before QC: genes against UMIs per barcode, and the distributions of genes, UMIs and % mitochondrial reads. After QC and doublet removal: the elbow plot, clusters, singlets versus doublets and the same metrics for the cells kept.
+
+::: {.panel-tabset}
+```{r}
+#| results: asis
+for (s in c("1A", "1B", "3A", "3B", "3C", "6A", "6B", "6C")) {
+  src_pre <- sprintf("docs/analysis/qc/org_%s_files/figure-html/unnamed-chunk-9-1.png", s)
+  src_post <- sprintf("docs/analysis/qc/org_%s_files/figure-html/unnamed-chunk-10-1.png", s)
+  pre <- png_copy(src_pre, sprintf("qc_pre_org_%s.png", s)); post <- png_copy(src_post, sprintf("qc_post_org_%s.png", s))
+  cat(sprintf("\n### %s\n\n**Before QC**\n\n", s), fig_html(pre, src_pre), "\n\n**After QC and doublet removal**\n\n", fig_html(post, src_post), "\n\n", sep = "")
+}
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · the QC notebook (org_1A.qmd; the same for every organoid)
+```{r}
+files_table(
+  script = "analysis/qc/org_1A.qmd",
+  run = "quarto render analysis/qc/org_1A.qmd -P recompute_qc:true",
+  reads = c("data/gene_counts/org_1A_gene_count_gene_symbol.csv" = "Reads to counts", "data/blaze_outs/org_1A/" = "BLAZE",
+            "code/gene_QC_function_auto.R" = ""),
+  writes = "output/qc/org_1A/org_1A_qc_results.qs", time = "~15 min per organoid",
+  note = "QC settings: min.features = 2500, max.features = 15000, MT = 10 (%), npc = 15, cluster_res = 0.7, doublet_rate = 0.016.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/qc/org_1A.qmd"
+#| code: !expr qmd_code("analysis/qc/org_1A.qmd")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · gene_QC_function_auto.R (filtering, clustering, DoubletFinder)
+Edited on 7 February 2026, after the QC results were saved: the choice of the DoubletFinder pK was rewritten to work across package versions. It picks the same pK as before (the highest BCmetric, the first one on ties), so it gives the same results.
+
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/gene_QC_function_auto.R"
+#| code: !expr script_code("code/gene_QC_function_auto.R")
+```
+:::

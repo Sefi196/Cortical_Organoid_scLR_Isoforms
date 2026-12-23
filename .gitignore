@@ -1,0 +1,10 @@
+# release working files and rendered output (the site is published from the gh-pages branch)
+.release/
+workbook/docs/
+workbook/.quarto/
+workbook/_freeze/
+workbook/images/
+.Rproj.user/
+.Rhistory
+.RData
+__pycache__/

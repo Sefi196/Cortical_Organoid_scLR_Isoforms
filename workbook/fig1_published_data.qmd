@@ -1,0 +1,261 @@
+---
+title: "Figure 1 · Comparison with published data"
+subtitle: "Fig. S3A–B"
+---
+
+```{r}
+source("R/_common.R")
+cr <- read_out("analysis/figures/figS_ref_composition/rc04_correlation.csv")
+ag <- read_out("analysis/figures/figS_ref_composition/rc10_marker_agreement_all56.csv")
+mn <- read_out("analysis/figures/figS_ref_composition/rc09_metaneighbor_summary.csv")
+```
+
+::: {.lead-in}
+Our cell types, identified from long reads alone, were compared with published short-read data from organoids of the same line (PGP1) and protocol: Paulsen et al. 2022 at 1 month (control organoids, 35 days) and Velasco et al. 2019 / Uzquiano et al. 2022 at 3 and 6 months. Matching cell types correlate with a median r of `r sprintf("%.2f", median(cr[expected == TRUE, r]))` (`r cr[expected == TRUE, .N]` pairs). The annotation markers rise and fall across the nine broad cell types in the same way in both data sets (median r `r sprintf("%.2f", median(ag$r))`; highest in the same group for `r sum(ag$same_peak)` of `r nrow(ag)` genes).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Every script runs from the project folder.
+
+**Published data**, downloaded into the project folder:
+
+| Data | Source | Where it goes |
+|---|---|---|
+| 1 month: expression, genes, barcodes, cell metadata | Single Cell Portal SCP1129 (login needed): `gene_sorted-expression_SUV_PGP1_1m.txt`, `expression_SUV_PGP1_1m_genes.txt`, `expression_SUV_PGP1_1m_barcodes.txt`, `meta_all.txt` | `data/external/Paulson/` |
+| 3 and 6 months: expression | GEO GSE129519 (PGP1 3-month and 6-month tables, public) | `data/external/velasco_GSE129519/` |
+| 3 and 6 months: cell metadata | Single Cell Portal SCP1756, `meta_all.txt` | `data/external/uzquiano/` |
+
+**Run order**
+
+| | Command (from the project folder) | Makes |
+|---|---|---|
+| 1 | `python3 analysis/figures/figS_ref_composition/rc01_fetch_uzquiano_pgp1_celltypes.py` | cell types of the 3- and 6-month published cells (portal API, no login) |
+| 2 | `Rscript analysis/figures/figS_ref_composition/rc03_build_pgp1_reference_counts.R` | 3- and 6-month published counts with cell types |
+| 3 | `Rscript analysis/figures/figS_ref_composition/rc03b_build_paulsen_1m_counts.R` | 1-month published counts with cell types |
+| 4 | `Rscript analysis/figures/figS_ref_composition/rc02_build_reference_composition.R` | matching of cell-type names between the data sets |
+| 5 | `Rscript analysis/figures/figS_ref_composition/rc04_expression_vs_reference.R` | our RNA counts per cell (cache); correlations; label transfer |
+| 6 | `Rscript analysis/figures/figS_ref_composition/rc06_marker_overlap.R` | shared marker genes |
+| 7 | `REFCOR_ROW=1 Rscript analysis/figures/figS_ref_composition/rc08_simple_correlation_figure.R` | Fig. S3A |
+| 8 | `Rscript analysis/figures/figS_ref_composition/rc09_metaneighbor.R` | MetaNeighbor AUROC |
+| 9 | `Rscript analysis/figures/figS_ref_composition/rc10_marker_dotplot_vs_published.R` | Fig. S3B |
+
+Step 5 also draws an older summary figure at its end, which needs step 6's table; on a first run it stops there with an error after all the files used here are written. Running step 5 again after step 6 completes it.
+:::
+
+## [S3A]{.panel-tag} Correlation with published cell types
+
+For each time point: Pearson correlation between the mean expression profiles of our cell types (rows) and the published cell types (columns), over genes variable in both data sets. Boxes mark the published type expected to match.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rc04_expression_vs_reference.R (correlations)
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc04_expression_vs_reference.R",
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = "",
+            "data/external/Paulson/pgp1_ref_1m_counts_paulsen_labels.qs" = "rc03b_build_paulsen_1m_counts.R",
+            "data/external/velasco_GSE129519/pgp1_ref_3m_6m_counts_uzquiano_labels.qs" = "rc03_build_pgp1_reference_counts.R",
+            "analysis/figures/figS_ref_composition/rc02_label_harmonisation.csv" = "rc02_build_reference_composition.R",
+            "analysis/figures/figS_ref_composition/rc06_marker_overlap.csv" = "rc06_marker_overlap.R (older summary figure only)"),
+  writes = c("analysis/figures/figS_ref_composition/rc04_ours_rna_counts.qs", "analysis/figures/figS_ref_composition/rc04_correlation.csv",
+             "analysis/figures/figS_ref_composition/rc04_transfer_1_month.csv", "analysis/figures/figS_ref_composition/rc04_transfer_3_months.csv",
+             "analysis/figures/figS_ref_composition/rc04_transfer_6_months.csv", "analysis/figures/figS_ref_composition/rc04_transfer_summary.csv"),
+  time = "~30 min the first time (label transfer), then minutes from the caches")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc04_expression_vs_reference.R"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc04_expression_vs_reference.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rc08_simple_correlation_figure.R (the panel)
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc08_simple_correlation_figure.R",
+  run = "REFCOR_ROW=1 Rscript analysis/figures/figS_ref_composition/rc08_simple_correlation_figure.R",
+  reads = c("analysis/figures/figS_ref_composition/rc04_correlation.csv" = "rc04_expression_vs_reference.R",
+            "analysis/figures/figS_ref_composition/rc04_transfer_1_month.csv" = "rc04_expression_vs_reference.R (and 3, 6 months)",
+            "data/external/Paulson/pgp1_ref_1m_counts_paulsen_labels.qs" = "rc03b_build_paulsen_1m_counts.R",
+            "data/external/velasco_GSE129519/pgp1_ref_3m_6m_counts_uzquiano_labels.qs" = "rc03_build_pgp1_reference_counts.R"),
+  writes = c("analysis/figures/figS_ref_composition/FigS3A_reference_correlation_row_1_month.pdf",
+             "analysis/figures/figS_ref_composition/FigS3A_reference_correlation_row_3_months.pdf",
+             "analysis/figures/figS_ref_composition/FigS3A_reference_correlation_row_6_months.pdf"),
+  time = "~1 min", note = "REFCOR_ROW=1 draws the three time points side by side, as in the figure.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc08_simple_correlation_figure.R"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc08_simple_correlation_figure.R")
+```
+:::
+
+```{r}
+panel(c("analysis/figures/figS_ref_composition/FigS3A_reference_correlation_row_1_month.pdf",
+        "analysis/figures/figS_ref_composition/FigS3A_reference_correlation_row_3_months.pdf",
+        "analysis/figures/figS_ref_composition/FigS3A_reference_correlation_row_6_months.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · correlation for every pair of cell types
+```{r}
+show_table(cr[, .(`Time point` = age, `This study` = ours, Published = ref, r, `Expected match` = expected)])
+table_path("analysis/figures/figS_ref_composition/rc04_correlation.csv")
+```
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Second measure · MetaNeighbor AUROC
+How well each of our cell types can be told apart from the others using the published cells as reference (AUROC; 0.5 = chance, 1 = perfect), with the best-scoring published type.
+
+```{r}
+show_table(mn[, .(`Time point` = age, `This study` = ours, `Best published match` = best_ref, AUROC = best_auroc,
+                  `Expected match` = expected_ref, `AUROC, expected` = auroc_expected, `Best is expected` = best_is_expected)])
+table_path("analysis/figures/figS_ref_composition/rc09_metaneighbor_summary.csv")
+```
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc09_metaneighbor.R",
+  reads = c("analysis/figures/figS_ref_composition/rc04_ours_rna_counts.qs" = "rc04_expression_vs_reference.R",
+            "data/external/Paulson/pgp1_ref_1m_counts_paulsen_labels.qs" = "rc03b_build_paulsen_1m_counts.R",
+            "data/external/velasco_GSE129519/pgp1_ref_3m_6m_counts_uzquiano_labels.qs" = "rc03_build_pgp1_reference_counts.R",
+            "analysis/figures/figS_ref_composition/rc04_correlation.csv" = "rc04_expression_vs_reference.R (expected pairs)"),
+  writes = c("analysis/figures/figS_ref_composition/rc09_metaneighbor_auroc.csv", "analysis/figures/figS_ref_composition/rc09_metaneighbor_summary.csv"),
+  time = "~1 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc09_metaneighbor.R"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc09_metaneighbor.R")
+```
+:::
+
+## [S3B]{.panel-tag} Annotation markers in our data and in published data
+
+The annotation marker genes in the nine broad cell types, this study next to the published organoids (published cell types grouped the same way). Colour: mean expression z-scored across the groups; dot size: % of cells expressing.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rc10_marker_dotplot_vs_published.R
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc10_marker_dotplot_vs_published.R",
+  reads = c("analysis/figures/figS_ref_composition/rc04_ours_rna_counts.qs" = "rc04_expression_vs_reference.R",
+            "data/external/Paulson/pgp1_ref_1m_counts_paulsen_labels.qs" = "rc03b_build_paulsen_1m_counts.R",
+            "data/external/velasco_GSE129519/pgp1_ref_3m_6m_counts_uzquiano_labels.qs" = "rc03_build_pgp1_reference_counts.R",
+            "output/sups/Supplementary_marker_genes_celltype_dotplot.csv" = "",
+            "analysis/figures/figS2_S3/Table_S2_marker_genes_v3.csv" = "build_table_S2_v3.R",
+            "analysis/figures/fig1/fig1F_dotplot_values.csv" = "build_fig1F_marker_dotplot.R (gene order)",
+            "code/broad_celltype_groups.R" = ""),
+  writes = c("analysis/figures/figS_ref_composition/FigS3B_marker_dotplot_vs_published.pdf",
+             "analysis/figures/figS_ref_composition/rc10_marker_dotplot_values.csv",
+             "analysis/figures/figS_ref_composition/rc10_marker_agreement_all56.csv"),
+  time = "~2 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc10_marker_dotplot_vs_published.R"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc10_marker_dotplot_vs_published.R")
+```
+:::
+
+```{r}
+panel("analysis/figures/figS_ref_composition/FigS3B_marker_dotplot_vs_published.pdf")
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · agreement for each marker gene
+Correlation of each gene's profile across the nine groups between the two data sets, and whether it peaks in the same group.
+
+```{r}
+show_table(ag[order(r), .(Gene = gene, r, `Same peak` = same_peak, `Peak, this study` = peak_this_study, `Peak, published` = peak_published,
+                          Marks = group_label)])
+table_path("analysis/figures/figS_ref_composition/rc10_marker_agreement_all56.csv")
+```
+:::
+
+## Preparing the published data
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rc01, rc03, rc03b: published counts with cell types
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc01_fetch_uzquiano_pgp1_celltypes.py",
+  run = "python3 analysis/figures/figS_ref_composition/rc01_fetch_uzquiano_pgp1_celltypes.py",
+  reads = c("data/external/uzquiano/meta_all uz.txt" = "SCP1756 download"),
+  writes = "data/external/uzquiano/uzquiano_PGP1_3m_6m_celltypes.tsv", time = "~2 min",
+  note = "Reads the cell types from the Single Cell Portal's public API (internet needed).")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc01_fetch_uzquiano_pgp1_celltypes.py"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc01_fetch_uzquiano_pgp1_celltypes.py")
+```
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc03_build_pgp1_reference_counts.R",
+  reads = c("data/external/velasco_GSE129519/" = "GEO GSE129519 download",
+            "data/external/uzquiano/uzquiano_PGP1_3m_6m_celltypes.tsv" = "rc01_fetch_uzquiano_pgp1_celltypes.py"),
+  writes = "data/external/velasco_GSE129519/pgp1_ref_3m_6m_counts_uzquiano_labels.qs", time = "~15–20 min",
+  note = "The GEO tables hold log-normalised values; the script recovers the raw UMI counts exactly from each cell's total.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc03_build_pgp1_reference_counts.R"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc03_build_pgp1_reference_counts.R")
+```
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc03b_build_paulsen_1m_counts.R",
+  reads = c("data/external/Paulson/" = "SCP1129 download"),
+  writes = "data/external/Paulson/pgp1_ref_1m_counts_paulsen_labels.qs", time = "~10 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc03b_build_paulsen_1m_counts.R"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc03b_build_paulsen_1m_counts.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rc02 (cell-type names) and rc06 (shared marker genes)
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc02_build_reference_composition.R",
+  reads = c("analysis/figures/figS1/s1_per_cell_metrics.csv" = "s1_01_per_cell_metrics.R",
+            "data/external/Paulson/meta_all.txt" = "SCP1129 download",
+            "data/external/uzquiano/uzquiano_PGP1_3m_6m_celltypes.tsv" = "rc01_fetch_uzquiano_pgp1_celltypes.py"),
+  writes = c("analysis/figures/figS_ref_composition/rc02_label_harmonisation.csv",
+             "analysis/figures/figS_ref_composition/rc02_composition_per_organoid.csv",
+             "analysis/figures/figS_ref_composition/rc02_composition_summary.csv"),
+  time = "seconds", note = "Only the name table (rc02_label_harmonisation.csv) is used by later steps.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc02_build_reference_composition.R"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc02_build_reference_composition.R")
+```
+```{r}
+files_table(
+  script = "analysis/figures/figS_ref_composition/rc06_marker_overlap.R",
+  reads = c("analysis/figures/figS_ref_composition/rc04_ours_rna_counts.qs" = "rc04_expression_vs_reference.R",
+            "data/external/Paulson/pgp1_ref_1m_counts_paulsen_labels.qs" = "rc03b_build_paulsen_1m_counts.R",
+            "data/external/velasco_GSE129519/pgp1_ref_3m_6m_counts_uzquiano_labels.qs" = "rc03_build_pgp1_reference_counts.R",
+            "analysis/figures/figS_ref_composition/rc02_label_harmonisation.csv" = "rc02_build_reference_composition.R"),
+  writes = "analysis/figures/figS_ref_composition/rc06_marker_overlap.csv", time = "a few minutes")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS_ref_composition/rc06_marker_overlap.R"
+#| code: !expr script_code("analysis/figures/figS_ref_composition/rc06_marker_overlap.R")
+```
+:::

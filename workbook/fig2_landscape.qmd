@@ -1,0 +1,264 @@
+---
+title: "Figure 2 · Genes, isoforms and novel isoforms"
+subtitle: "Fig. 2A–D · Fig. S4 · Fig. S5"
+---
+
+```{r}
+source("R/_common.R")
+LC <- "analysis/figures/fig2/landscape_checks"; F2 <- "analysis/figures/fig2/fig2_broad_v2"; S5 <- "analysis/figures/figS5"
+g <- read_out(file.path(LC, "f2_gene_detection.csv")); i <- read_out(file.path(LC, "f2_isoform_detection.csv"))
+det <- function(d) d$total_counts >= 5 & d$n_cells >= 5
+sq <- read_out("output/sqanti/remove_unknownstrand_classification_no_mt.txt", select = c("isoform", "structural_category"))
+sqt <- sq[, .(Isoforms = .N), by = .(`SQANTI category` = structural_category)][order(-Isoforms)][, `%` := round(100 * Isoforms / sum(Isoforms), 1)]
+loci <- read_out(file.path(S5, "s5_novel_exon_loci.csv"))
+```
+
+::: {.lead-in}
+Across the 9,613 cells, `r fmt(sum(det(g)))` genes and `r fmt(sum(det(i)))` isoforms were detected (at least 5 reads in at least 5 cells), `r fmt(sum(det(i) & i$novel))` of them novel isoforms. Against GENCODE v47, `r sqt[1, sprintf("%.1f%%", get("%"))]` of the classified isoforms are full splice matches. Their novel exons are mostly first or last exons (Fig. S5), and a few novel isoforms are among the most highly expressed in the atlas (Fig. S4).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the merged object `output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs` and the Bambu annotation `data/ref_files/isoform_annotated.gtf` ([Data processing](proc_final_objects.qmd)).
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/figures/fig2/landscape_checks/f2_00_feature_detection.R` | reads and cells per gene and isoform |
+| 2 | `Rscript analysis/SQANTI/prepare_for_sqanti.r`, then the SQANTI3 commands in `analysis/SQANTI/run_sqanti.txt` | SQANTI3 classification |
+| 3 | `Rscript code/rebuild_isoform_df_ensembl_canonical.R` | biotype and Ensembl canonical status of every isoform |
+| 4 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_05_build_figure2.R` | Fig. 2 page (panels A–D, G–H) |
+| 5 | Fig. S4: the notebook and two scripts in [S4](#s4-highly-expressed-novel-isoforms) | Fig. S4 |
+| 6 | Fig. S5: `novel_exon_enrich.qmd`, then `s5_01`, `s5_02`, `s5_08`, `s5_04` in `analysis/figures/figS5/` | Fig. S5 |
+
+Step 4 builds the whole Figure 2 page and needs the outputs of the [marker](fig2_markers.qmd) and [DGE/DTE/DTU](fig2_differences.qmd) pages for panels E–H.
+:::
+
+## [2A–D]{.panel-tag} Genes and isoforms in the atlas
+
+A: genes, known and novel isoforms quantified and detected. B: SQANTI3 structural categories of the isoforms. C: isoforms detected per gene. D: biotypes of the detected genes and isoforms (Ensembl, via biomaRt; novel isoforms take the biotype of their gene).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2_00_feature_detection.R (detection per gene and isoform)
+```{r}
+files_table(
+  script = "analysis/figures/fig2/landscape_checks/f2_00_feature_detection.R",
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = "Data processing"),
+  writes = c(file.path(LC, "f2_gene_detection.csv"), file.path(LC, "f2_isoform_detection.csv")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/landscape_checks/f2_00_feature_detection.R"
+#| code: !expr script_code("analysis/figures/fig2/landscape_checks/f2_00_feature_detection.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · SQANTI3 (prepare_for_sqanti.r, run_sqanti.txt)
+```{r}
+files_table(
+  script = "analysis/SQANTI/prepare_for_sqanti.r",
+  run = "Rscript analysis/SQANTI/prepare_for_sqanti.r\n# then the SQANTI3 commands below",
+  reads = c("data/ref_files/isoform_annotated.gtf" = "Bambu (FLAMES)"),
+  writes = c("output/sqanti/no_mt_for_sqanti.gtf", "output/sqanti/remove_unknownstrand_classification_no_mt.txt"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/SQANTI/prepare_for_sqanti.r"
+#| code: !expr script_code("analysis/SQANTI/prepare_for_sqanti.r")
+```
+```{bash}
+#| eval: false
+#| echo: true
+#| filename: "analysis/SQANTI/run_sqanti.txt"
+#| code: !expr readLines(cp_code("analysis/SQANTI/run_sqanti.txt"))
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rebuild_isoform_df_ensembl_canonical.R (biotype and canonical status)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/rebuild_isoform_df_ensembl_canonical.R"
+#| code: !expr script_code("code/rebuild_isoform_df_ensembl_canonical.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_05_build_figure2.R (panels A–D and G–H, and the page)
+```{r}
+files_table(
+  script = file.path(F2, "f2b_05_build_figure2.R"),
+  reads = c("analysis/figures/fig2/landscape_checks/f2_isoform_detection.csv" = "f2_00_feature_detection.R",
+            "output/sqanti/remove_unknownstrand_classification_no_mt.txt" = "SQANTI3",
+            "analysis/figures/fig2/fig2_broad_v2/f2b_gene_markers.csv" = "f2b_01 (panel E)",
+            "analysis/figures/fig2/fig2_broad_v2/f2b_layers_by_contrast.csv" = "f2b_03 (panel F)",
+            "analysis/figures/fig2/fig2_broad_v2/f2b_gene_vs_isoform_IP_vs_DL_PN.csv" = "f2b_04 (panels G–H)"),
+  writes = c(file.path(F2, "Figure2_broad_v2.pdf"), file.path(F2, "Figure2_broad_v2_numbers.txt")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_05_build_figure2.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_05_build_figure2.R")
+```
+:::
+
+```{r}
+panel_crop(file.path(F2, "Figure2_broad_v2.pdf"), "fig2_AD", 0, 0, 1, 0.335)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · genes and isoforms detected; SQANTI3 categories
+```{r}
+show_table(data.frame(` ` = c("Genes", "Isoforms", "  of which novel"),
+  Quantified = fmt(c(nrow(g), nrow(i), sum(i$novel))),
+  `Detected (≥ 5 reads in ≥ 5 cells)` = fmt(c(sum(det(g)), sum(det(i)), sum(det(i) & i$novel))), check.names = FALSE))
+show_table(sqt[, .(`SQANTI category`, Isoforms = fmt(Isoforms), `%`)])
+table_path("output/sqanti/remove_unknownstrand_classification_no_mt.txt")
+```
+:::
+
+## [S4]{.panel-tag} Highly expressed novel isoforms {#s4-highly-expressed-novel-isoforms}
+
+A: every isoform ranked by its mean expression over all cells, with the five most highly expressed novel isoforms of protein-coding genes and of lncRNA genes marked. B: the two protein-coding genes with the most highly expressed novel isoforms, *GLIPR1L2* and *WDR83OS*, in IsoVis (pseudobulk CPM of every isoform in the nine broad cell types). C: the panel A isoforms in every cell type.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · highly_expressed _novel_isofroms.qmd (panels A and C)
+```{r}
+files_table(
+  script = "analysis/highly_expressed _novel_isofroms/highly_expressed _novel_isofroms.qmd",
+  run = 'quarto render "analysis/highly_expressed _novel_isofroms/highly_expressed _novel_isofroms.qmd" --execute',
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = "Data processing"),
+  writes = c("output/highly_expressed_novel_isoforms/top5_novel_isoforms_by_parent_gene_biotype.csv",
+             "output/highly_expressed_novel_isoforms/top5_novel_isoforms_by_biotype_rank.pdf",
+             "output/highly_expressed_novel_isoforms/top5_novel_isoforms_by_biotype_celltype_dot_heatmap.pdf"),
+  note = "The notebook also picks the top five novel isoforms of pseudogenes (almost all ribosomal-protein pseudogenes); these are not in the figure.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/highly_expressed _novel_isofroms/highly_expressed _novel_isofroms.qmd (ranking and dot-plot chunks)"
+#| code: !expr qmd_chunks("analysis/highly_expressed _novel_isofroms/highly_expressed _novel_isofroms.qmd", "rank_df <- data.frame|top5_novel_gene_biotypes <- rank_annot")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_figS4_isovis_broad_pseudobulk.R and swap_panelB_isovis_broad.py (panel B)
+```{r}
+files_table(
+  script = "analysis/figures/figS4_isovis/build_figS4_isovis_broad_pseudobulk.R",
+  run = "Rscript analysis/figures/figS4_isovis/build_figS4_isovis_broad_pseudobulk.R\n# load the CPM table and GTF in IsoVis (isomix.org/isovis), export the two gene panels, then:\npython3 analysis/figures/figS4_isovis/user_page_2026-12-23/swap_panelB_isovis_broad.py",
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = "Data processing", "data/ref_files/isoform_annotated.gtf" = "Bambu"),
+  writes = c("analysis/figures/figS4_isovis/FigS4_isovis_broad_pseudobulk_CPM.csv", "analysis/figures/figS4_isovis/FigS4_isovis_broad_pseudobulk_counts.csv",
+             "analysis/figures/figS4_isovis/user_page_2026-12-23/FigS4_user_page_isovis_broad.pdf"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS4_isovis/build_figS4_isovis_broad_pseudobulk.R"
+#| code: !expr script_code("analysis/figures/figS4_isovis/build_figS4_isovis_broad_pseudobulk.R")
+```
+```{python}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS4_isovis/user_page_2026-12-23/swap_panelB_isovis_broad.py"
+#| code: !expr script_code("analysis/figures/figS4_isovis/user_page_2026-12-23/swap_panelB_isovis_broad.py")
+```
+:::
+
+```{r}
+panel("analysis/figures/figS4_isovis/user_page_2026-12-23/FigS4_user_page_isovis_broad.pdf")
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · the isoforms in panel A
+```{r}
+t5 <- read_out("output/highly_expressed_novel_isoforms/top5_novel_isoforms_by_parent_gene_biotype.csv")[gene_biotype_group != "Pseudogene"][order(gene_biotype_group, rank)]
+show_table(t5[, .(`Parent-gene biotype` = gene_biotype_group, Isoform = isoform_id, Gene = parent_gene, `Mean expression` = signif(expression, 3), Rank = rank)])
+table_path("output/highly_expressed_novel_isoforms/top5_novel_isoforms_by_parent_gene_biotype.csv")
+```
+:::
+
+## [S5]{.panel-tag} Novel exons
+
+Novel exons are exons of atlas isoforms that overlap no GENCODE v47 exon; overlapping ones were merged into `r fmt(nrow(loci))` loci. A–C: how the loci are used (internal or only first/last), their lengths and reading frame. D: the broad cell type in which each class of novel isoform peaks, against 1,000 random isoform sets matched on expression and detection (isoforms with an annotated microexon as a positive control).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · novel_exon_enrich.qmd, steps 1–5 (novel exon loci, microexons)
+```{r}
+files_table(
+  script = "analysis/novel_exons_enrich/novel_exon_enrich.qmd",
+  run = "quarto render analysis/novel_exons_enrich/novel_exon_enrich.qmd --execute",
+  reads = c("data/ref_files/isoform_annotated.gtf" = "Bambu"),
+  note = "Steps 1–5 are used for Fig. S5; the rest of the notebook is not.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/novel_exons_enrich/novel_exon_enrich.qmd (steps 1–5)"
+#| code: !expr qmd_code("analysis/novel_exons_enrich/novel_exon_enrich.qmd", to = "^## Step 6")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · s5_01, s5_02, s5_08 and s5_04 (Fig. S5)
+```{r}
+files_table(
+  script = "analysis/figures/figS5/s5_04_build_figS5.R",
+  run = paste0("Rscript analysis/figures/figS5/", c("s5_01_exon_structure.R", "s5_02_pseudobulk_cache.R", "s5_08_peak_lineage.R", "s5_04_build_figS5.R"), collapse = "\n"),
+  writes = c(file.path(S5, "s5_novel_exon_loci.csv"), file.path(S5, "s5_novel_isoform_classes.csv"), file.path(S5, "s5_08_peak_lineage.csv"),
+             file.path(S5, "FigS5_novel_exons.pdf")))
+```
+::: {.panel-tabset}
+### s5_01 (loci, structure)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS5/s5_01_exon_structure.R"
+#| code: !expr script_code("analysis/figures/figS5/s5_01_exon_structure.R")
+```
+### s5_02 (pseudobulks)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS5/s5_02_pseudobulk_cache.R"
+#| code: !expr script_code("analysis/figures/figS5/s5_02_pseudobulk_cache.R")
+```
+### s5_08 (peak cell type)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS5/s5_08_peak_lineage.R"
+#| code: !expr script_code("analysis/figures/figS5/s5_08_peak_lineage.R")
+```
+### s5_04 (figure)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS5/s5_04_build_figS5.R"
+#| code: !expr script_code("analysis/figures/figS5/s5_04_build_figS5.R")
+```
+:::
+:::
+
+```{r}
+panel(file.path(S5, "FigS5_novel_exons.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · loci, isoform classes and peak cell types
+```{r}
+lt <- loci[, .(Loci = .N), by = .(`Novel exon loci` = class)][, `%` := round(100 * Loci / sum(Loci), 1)]
+lt <- rbind(lt, data.table(`Novel exon loci` = "  internal microexons (< 50 nt)", Loci = loci[class != "Terminal only" & length < 50, .N], `%` = NA))
+show_table(lt)
+cls <- read_out(file.path(S5, "s5_novel_isoform_classes.csv"))
+show_table(cls[, .(`Novel isoforms` = .N), by = .(Class = class)][, `%` := round(100 * `Novel isoforms` / sum(`Novel isoforms`), 1)])
+pk <- read_out(file.path(S5, "s5_08_peak_lineage.csv"))
+show_table(pk[, .(Class = class, n, `Broad cell type` = lineage, `Observed %` = round(observed_pct, 1),
+                  `Expected % (matched)` = sprintf("%.1f (%.1f–%.1f)", expected_pct, expected_lo, expected_hi), `Obs/exp` = round(ratio, 2), FDR = fmt_p(fdr))])
+table_path(file.path(S5, "s5_08_peak_lineage.csv"))
+```
+:::

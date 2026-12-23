@@ -1,0 +1,125 @@
+---
+title: "Data processing · Clustering and cell-type annotation"
+subtitle: "Marker genes, subclusters and the 22 annotated cell types"
+---
+
+```{r}
+source("R/_common.R")
+mp <- read_out("analysis/figures/processing_workbook/pw01_subcluster_to_celltype.csv")
+STAGES <- c(one_month = "1 month", three_month = "3 months", six_month = "6 months")
+MK <- c(one_month = "output/first_pass_gene_markers/one_month/second_pass_markers_sig_one_month.csv",
+        three_month = "output/first_pass_gene_markers/three_month/second_pass_markers_sig_three_month.csv",
+        six_month = "output/third_pass_gene_markers/six_month/third_pass_markers_sig_six_month.csv")
+```
+
+::: {.lead-in}
+At each time point, marker genes were found for every cluster (Seurat `FindAllMarkers`: positive markers, detected in ≥25% of cells, log2 fold change ≥0.25). Clusters that mixed populations were split into subclusters (`FindSubCluster`, resolution 0.3; a second round at 6 months), and markers were found again. Each subcluster was then given a cell type from its markers (Table S2), giving `r uniqueN(mp$celltype_annotated)` cell types from `r nrow(mp)` subclusters.
+:::
+
+::: {.callout-important icon="false"}
+## Cell-type names in the figures
+Four cell types carry a shorter or corrected name in all figures and tables: *Progenitors neurons* → **Projection neurons**, *CH* → **Cortical hem**, *pre-delaminating Neural Crest* → **Neural crest**, *Preplate/Subplate Neurons* → **Preplate/subplate neurons**. The objects keep the original names. The nine broad cell types are defined in `code/broad_celltype_groups.R` ([Fig. S2B](fig1_cell_types.qmd)).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Inputs: the integrated objects `output/seurat_objects/<stage>/harm_<stage>.qs` ([Integration](proc_integration.qmd)).
+
+**Run order**, for each time point (`one_month`, `three_month`, `six_month`), from the project folder:
+
+```
+quarto render analysis/cell_types/gene_markers_<stage>.qmd --execute        # markers, subclusters, markers again
+quarto render analysis/cell_types/assign_cell_types_<stage>.qmd --execute   # subcluster -> cell type
+```
+:::
+
+## Subclusters and cell types
+
+Left: the clusters and subclusters that were annotated. Right: the resulting cell types (names and colours as in Fig. 1D).
+
+::: {.panel-tabset}
+```{r}
+#| results: asis
+for (st in names(STAGES)) {
+  f <- sprintf("analysis/figures/processing_workbook/pw01_annotation_%s.pdf", st)
+  cat(sprintf("\n### %s\n\n", STAGES[[st]]), fig_html(pdf_png(f), f), "\n\n", sep = "")
+  m <- mp[time_point == STAGES[[st]], .(Subcluster = subcluster, `Cell type (object)` = celltype_annotated,
+                                        `Cell type (figures)` = celltype_displayed, `Broad cell type` = broad_cell_type, Cells = cells)]
+  cat('::: {.callout-note collapse="true" icon="false"}\n## Results · subcluster to cell type\n\n')
+  cat(knitr::kable(m, format = "html", table.attr = 'class="table table-sm"'), "\n\n")
+  cat(sprintf("File: `%s`\n\n:::\n\n", "analysis/figures/processing_workbook/pw01_subcluster_to_celltype.csv"))
+  k <- read_out(MK[[st]])[order(cluster, -avg_log2FC)][, head(.SD, 8), by = cluster]
+  k <- k[, .(`Top marker genes (by log2 fold change)` = paste(gene, collapse = ", ")), by = .(Subcluster = cluster)]
+  k <- merge(k, m[, .(Subcluster, `Cell type (figures)`)], by = "Subcluster", sort = FALSE)
+  cat('::: {.callout-note collapse="true" icon="false"}\n## Results · top marker genes of each subcluster\n\n')
+  cat(knitr::kable(k[, .(Subcluster, `Cell type (figures)`, `Top marker genes (by log2 fold change)`)], format = "html", table.attr = 'class="table table-sm"'), "\n\n")
+  cat(sprintf("All markers (adjusted P < 0.05): `%s`\n\n:::\n\n", MK[[st]]))
+}
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · marker genes and subclusters (gene_markers_<stage>.qmd)
+```{r}
+files_table(
+  script = "analysis/cell_types/gene_markers_three_month.qmd",
+  run = "quarto render analysis/cell_types/gene_markers_three_month.qmd --execute",
+  reads = c("output/seurat_objects/three_month/harm_three_month.qs" = "Integration"),
+  writes = c("output/first_pass_gene_markers/three_month/markers_sig_three_month.csv",
+             "output/first_pass_gene_markers/three_month/second_pass_markers_sig_three_month.csv",
+             "output/seurat_objects/three_month/harm_three_month.qs"),
+  note = "Shown for 3 months. The 1-month notebook splits clusters 3 and 9; the 3-month notebook splits cluster 9; the 6-month notebook splits clusters 0, 2, 5, 6 and 9, then 9_1 and 2_2 again, and writes its final markers to output/third_pass_gene_markers/six_month/.")
+```
+::: {.panel-tabset}
+### 1 month
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/cell_types/gene_markers_1_month.qmd"
+#| code: !expr qmd_code("analysis/cell_types/gene_markers_1_month.qmd")
+```
+### 3 months
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/cell_types/gene_markers_3_month.qmd"
+#| code: !expr qmd_code("analysis/cell_types/gene_markers_3_month.qmd")
+```
+### 6 months
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/cell_types/gene_markers_6_month.qmd"
+#| code: !expr qmd_code("analysis/cell_types/gene_markers_6_month.qmd")
+```
+:::
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · subcluster to cell type (assign_cell_types_<stage>.qmd)
+Each notebook first carries over the earlier annotation (FLAMES v1 data) for comparison, then sets `celltype` from the subcluster map shown here. At 6 months the map applied to the final subclusters is the second one in the notebook (shown); it still lists a few keys of the earlier subclusters (e.g. `2_2`, `9`), which no cell carries after the second round of subclustering.
+
+::: {.panel-tabset}
+### 1 month
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/cell_types/assign_cell_types_1_month.qmd"
+#| code: !expr qmd_code("analysis/cell_types/assign_cell_types_1_month.qmd", from = "^## Assign", to = "^## save")
+```
+### 3 months
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/cell_types/assign_cell_types_3_month.qmd"
+#| code: !expr qmd_code("analysis/cell_types/assign_cell_types_3_month.qmd", from = "^## Assign", to = "^## save")
+```
+### 6 months
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/cell_types/assign_cell_types_6_month.qmd (final map and save)"
+#| code: !expr local({ x <- readLines(cp_code("analysis/cell_types/assign_cell_types_6_month.qmd")); x <- x[191:245]; x[!grepl("^```", x)] })
+```
+:::
+:::

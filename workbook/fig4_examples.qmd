@@ -1,0 +1,99 @@
+---
+title: "Figure 4 · Examples on the tree"
+subtitle: "Fig. 4D–G"
+---
+
+```{r}
+source("R/_common.R")
+F4 <- "analysis/figures/fig4/updated"; MT <- file.path(F4, "mockup_style_tree"); HK <- file.path(F4, "hikeshi_structure")
+ad <- read_out("output/uzquiano_label_transfer_no_mt_iso/advantage_df_no_mt_iso_renormalized.csv")
+```
+
+::: {.lead-in}
+Three genes whose isoforms differ from the gene in how restricted they are on the tree: *QKI*, *RPS24* and *HIKESHI*. For *HIKESHI*, the novel isoform would encode a protein that stops before the end of the Hikeshi-like domain (Fig. 4G).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the projected cells and the isoform assay ([Cells on the reference tree](fig3_tree.qmd)).
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/figures/fig4/updated/mockup_style_tree/build_gene_showcase.R` | tree panels (D–F) |
+| 2 | `Rscript analysis/figures/fig4/updated/mockup_style_tree/build_fig4_tree_key.R` | key for the trees |
+| 3 | AlphaFold Server models of the two HIKESHI proteins, then `python3 analysis/figures/fig4/updated/hikeshi_structure/render_hikeshi_known_novel.py` | Fig. 4G |
+:::
+
+## [4D–F]{.panel-tag} Gene and isoforms on the tree
+
+The cells of each segment are binned along pseudotime. Each dot is one bin: colour = mean expression scaled to the panel's highest bin, size = % of cells expressing the gene or isoform. Panels D, E and F are *QKI*, *RPS24* and *HIKESHI*: the gene, its canonical isoform and the isoforms that are more or less specific than the gene.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_gene_showcase.R and build_fig4_tree_key.R
+```{r}
+files_table(script = file.path(MT, "build_gene_showcase.R"),
+            run = "Rscript analysis/figures/fig4/updated/mockup_style_tree/build_gene_showcase.R\nRscript analysis/figures/fig4/updated/mockup_style_tree/build_fig4_tree_key.R",
+            writes = c(file.path(MT, "QKI_RPS24_HIKESHI_tree_panels.pdf"), file.path(MT, "fig4_tree_key.pdf")))
+```
+::: {.panel-tabset}
+### build_gene_showcase.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/mockup_style_tree/build_gene_showcase.R"
+#| code: !expr script_code(file.path(MT, "build_gene_showcase.R"))
+```
+### build_fig4_tree_key.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/mockup_style_tree/build_fig4_tree_key.R"
+#| code: !expr script_code(file.path(MT, "build_fig4_tree_key.R"))
+```
+:::
+:::
+
+```{r}
+panel(file.path(MT, "QKI_RPS24_HIKESHI_tree_panels.pdf"), width = 80)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · the isoforms shown
+```{r}
+ex <- unique(ad[grepl("ENST00000361758|ENST00000360830|ENST00000464716|ENST00000645440|BambuTx9799-HIKESHI", transcript_id)], by = "transcript_id")
+ex[, group := fifelse(specificity_advantage >= 0.2, "Increased specificity", fifelse(specificity_advantage <= -0.2, "Reduced specificity", "Follows gene"))]
+show_table(ex[, .(Isoform = transcript_id, `Isoform τ` = round(lineage_tau, 2), `Gene τ` = round(gene_lineage_tau, 2), `Relative specificity` = round(specificity_advantage, 2), Group = group)])
+```
+:::
+
+## [4G]{.panel-tag} Known and novel HIKESHI proteins
+
+AlphaFold 3 models (AlphaFold Server) of the known protein (HIKESHI-201, 197 aa) and of the protein the novel isoform BambuTx9799 would encode (residues 1–179), superposed and drawn in the same orientation; residues 180–197, missing from the novel protein, are red. The transcript and domain drawing above them is from IsoVis. The novel protein was checked by translating the transcript from the first ATG that opens ≥ 50 codons.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · render_hikeshi_known_novel.py and check_isoform_protein_ends_2026-12-19.py
+```{r}
+files_table(script = file.path(HK, "render_hikeshi_known_novel.py"), run = "python3 analysis/figures/fig4/updated/hikeshi_structure/render_hikeshi_known_novel.py",
+            writes = c(file.path(HK, "hikeshi_known_structure.pdf"), file.path(HK, "hikeshi_novel_structure.pdf")))
+```
+::: {.panel-tabset}
+### render
+```{python}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/hikeshi_structure/render_hikeshi_known_novel.py"
+#| code: !expr script_code(file.path(HK, "render_hikeshi_known_novel.py"))
+```
+### protein check
+```{python}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/check_isoform_protein_ends_2026-12-19.py"
+#| code: !expr script_code(file.path(F4, "check_isoform_protein_ends_2026-12-19.py"))
+```
+:::
+:::
+
+```{r}
+panel(c(file.path(HK, "hikeshi_known_structure.pdf"), file.path(HK, "hikeshi_novel_structure.pdf")), width = 60)
+```

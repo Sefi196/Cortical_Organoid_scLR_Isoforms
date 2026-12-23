@@ -1,0 +1,163 @@
+---
+title: "Figure 3 · Organoid cells on the reference tree"
+subtitle: "Fig. 3A–C · Fig. S8"
+---
+
+```{r}
+source("R/_common.R")
+UPD <- "analysis/figures/fig3/updated"
+rs <- read_out("output/uzquiano_label_transfer_no_mt_iso/run_summary.csv"); v <- setNames(rs$value, rs$parameter)
+```
+
+::: {.lead-in}
+The organoid cells were placed on the published developmental tree of cortical organoids (Uzquiano et al., 2022), built with URD. The tree runs from progenitors at the root, through a neuronal and a glial trunk, to four tips: corticofugal projection neurons (CFuPN), callosal projection neurons (CPN), astroglia and OPCs (`GlialPrec` in the code). Of `r fmt(as.numeric(v[["n_query_cells"]]))` cells projected, `r fmt(as.numeric(v[["n_atlas_cells"]]))` were placed with confidence and are used in Figures 3 and 4, together with the `r fmt(as.numeric(v[["n_advantage_df_isoforms"]]))` isoforms robustly detected on the tree.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the merged object from [Data processing](proc_final_objects.qmd) and the published URD object of Uzquiano et al. (2022), `data/atlas/Atlas_Uzquiano2022_URD_Object_Fig6.rds`.
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/isoform_atlas/uzquiano/match_query_on_uzquiano_data.r` | cells projected onto the tree |
+| 2 | `Rscript analysis/isoform_atlas/uzquiano/rebuild_specificity_atlas_no_mt_iso.R` | isoform expression per segment; the robustly detected isoforms |
+| 3 | `Rscript analysis/figures/fig3/updated/build_panelAB_trees.R` | Fig. 3A–B |
+| 4 | `Rscript analysis/figures/fig3/updated/build_panelC_sankey_structured.R` | Fig. 3C |
+| 5 | `build_figS_tree_celltypes.R`, `build_figS8_marker_trees.R`, then `assemble_figS8_combined.R` (in `analysis/figures/fig3/updated/`) | Fig. S8 |
+:::
+
+## Projection onto the URD tree
+
+Day-23 reference cells were removed (they come before our first time point). Query cells were projected into the reference PCA (1,733 shared URD variable genes, query expression scaled to the reference, 30 PCs); pseudotime, segment, branch probabilities and tree coordinates were transferred from each cell's 30 nearest reference neighbours. Interneurons, subcortical progenitors, Cajal–Retzius and cortical hem cells are not on the reference tree. Cells with a segment-assignment confidence of at least 0.4 are kept.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · match_query_on_uzquiano_data.r
+```{r}
+files_table(
+  script = "analysis/isoform_atlas/uzquiano/match_query_on_uzquiano_data.r",
+  writes = c("output/uzquiano_label_transfer_new/query_seurat_FINAL.rds", "output/uzquiano_label_transfer_new/ref_seurat_with_pca_umap.rds"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/isoform_atlas/uzquiano/match_query_on_uzquiano_data.r"
+#| code: !expr script_code("analysis/isoform_atlas/uzquiano/match_query_on_uzquiano_data.r")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rebuild_specificity_atlas_no_mt_iso.R (isoforms per segment)
+```{r}
+files_table(
+  script = "analysis/isoform_atlas/uzquiano/rebuild_specificity_atlas_no_mt_iso.R",
+  writes = c("output/uzquiano_label_transfer_no_mt_iso/run_summary.csv", "output/uzquiano_label_transfer_no_mt_iso/advantage_df_no_mt_iso_renormalized.csv"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/isoform_atlas/uzquiano/rebuild_specificity_atlas_no_mt_iso.R"
+#| code: !expr script_code("analysis/isoform_atlas/uzquiano/rebuild_specificity_atlas_no_mt_iso.R")
+```
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · projection summary
+```{r}
+show_table(data.frame(Step = c("Cells projected", "Cells on the tree (confidence ≥ 0.4)", "Isoforms (no mitochondrial isoforms)",
+                               "Robustly detected isoforms (≥ 5% of tree cells, mean ≥ 0.2 in detecting cells)"),
+                      n = fmt(as.numeric(v[c("n_query_cells", "n_atlas_cells", "n_isoforms_no_mt_assay", "n_advantage_df_isoforms")]))))
+table_path("output/uzquiano_label_transfer_no_mt_iso/run_summary.csv")
+```
+:::
+
+## [3A–B]{.panel-tag} The reference tree and the organoid cells on it
+
+A: the URD reference tree coloured by segment. B: the projected organoid cells at each age, with the reference cells in grey.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_panelAB_trees.R
+```{r}
+files_table(script = file.path(UPD, "build_panelAB_trees.R"),
+            writes = c(file.path(UPD, "fig3_panelA_reference_tree.pdf"), file.path(UPD, "fig3_panelB_query_by_age.pdf")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_panelAB_trees.R"
+#| code: !expr script_code("analysis/figures/fig3/updated/build_panelAB_trees.R")
+```
+:::
+
+```{r}
+panel(c(file.path(UPD, "fig3_panelA_reference_tree.pdf"), file.path(UPD, "fig3_panelB_query_by_age.pdf")))
+```
+
+## [3C]{.panel-tag} Annotated cell types in each tree segment
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_panelC_sankey_structured.R
+```{r}
+files_table(script = file.path(UPD, "build_panelC_sankey_structured.R"),
+            writes = c(file.path(UPD, "fig3_panelC_sankey_structured_final.pdf"), file.path(UPD, "fig3_panelC_sankey_structured_values.csv")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_panelC_sankey_structured.R"
+#| code: !expr script_code("analysis/figures/fig3/updated/build_panelC_sankey_structured.R")
+```
+:::
+
+```{r}
+panel(file.path(UPD, "fig3_panelC_sankey_structured_final.pdf"), width = 45)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · cells of each cell type in each segment
+```{r}
+sk <- read_out(file.path(UPD, "fig3_panelC_sankey_structured_values.csv"))
+show_table(dcast(sk, celltype ~ segment_label, value.var = "n", fill = 0)[, `Cell type` := celltype][, celltype := NULL][], max_static = 25)
+table_path(file.path(UPD, "fig3_panelC_sankey_structured_values.csv"))
+```
+Flows below 0.8% of cells are not drawn and not listed.
+:::
+
+## [S8]{.panel-tag} Cell types and marker genes on the tree
+
+A: where each annotated cell type sits on the tree. B: marker genes along the tree.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_figS_tree_celltypes.R, build_figS8_marker_trees.R, assemble_figS8_combined.R
+```{r}
+files_table(script = file.path(UPD, "assemble_figS8_combined.R"),
+            run = paste0("Rscript analysis/figures/fig3/updated/", c("build_figS_tree_celltypes.R", "build_figS8_marker_trees.R", "assemble_figS8_combined.R"), collapse = "\n"),
+            writes = c(file.path(UPD, "FigS_tree_celltypes.pdf"), file.path(UPD, "FigS8B_marker_trees_compact.pdf"), file.path(UPD, "FigS8_tree_celltypes_and_markers.pdf")))
+```
+::: {.panel-tabset}
+### build_figS_tree_celltypes.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_figS_tree_celltypes.R"
+#| code: !expr script_code("analysis/figures/fig3/updated/build_figS_tree_celltypes.R")
+```
+### build_figS8_marker_trees.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_figS8_marker_trees.R"
+#| code: !expr script_code("analysis/figures/fig3/updated/build_figS8_marker_trees.R")
+```
+### assemble_figS8_combined.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/assemble_figS8_combined.R"
+#| code: !expr script_code("analysis/figures/fig3/updated/assemble_figS8_combined.R")
+```
+:::
+:::
+
+```{r}
+panel(file.path(UPD, "FigS8_tree_celltypes_and_markers.pdf"))
+```

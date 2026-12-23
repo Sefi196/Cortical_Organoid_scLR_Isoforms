@@ -1,0 +1,202 @@
+---
+title: "Figure 2 · DGE, DTE and DTU between cell types"
+subtitle: "Fig. 2F–H · Fig. S7 · Table S3"
+---
+
+```{r}
+source("R/_common.R")
+F2 <- "analysis/figures/fig2/fig2_broad_v2"
+s3 <- read_out(file.path(F2, "Table_S3_DGE_DTE_DTU_contrast_summary_broad_v2.csv"))
+med <- function(x) sprintf("%s (range %s–%s)", fmt(median(x)), fmt(min(x)), fmt(max(x)))
+```
+
+::: {.lead-in}
+Every pair of the nine broad cell types (`r nrow(s3)` comparisons) was compared three ways: differential gene expression (DGE), differential transcript expression (DTE) and differential transcript usage (DTU). In a typical comparison, DTE or DTU found `r fmt(median(s3$fig2F_not_DGE_found_by_DTE_or_DTU))` genes that DGE missed (median; `r sprintf("%.0f%%", median(s3$fig2F_pct_more_genes_than_DGE))` more genes than DGE alone). Some genes switch isoforms with no change in the gene's total, such as *ERGIC3* between intermediate progenitors and deep-layer projection neurons.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the merged object `output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs` ([Data processing](proc_final_objects.qmd)); pseudobulks from `f2b_01_markers_and_pseudobulk.R` ([markers page](fig2_markers.qmd)).
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_02_deseq2.R` | DGE and DTE, 36 comparisons |
+| 2 | `sbatch code/dturtle_broad_v2.slurm` (runs `code/dturtle_job_broad_v2.R`) | DTU, 36 comparisons (cluster job: 32 CPUs, 320 GB) |
+| 3 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_03_panels_EF.R` | Fig. 2E–F |
+| 4 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_07_table_S3.R` | Table S3 |
+| 5 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_04_cache_GH.R` | inputs of Fig. 2G–H |
+| 6 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_05_build_figure2.R` | the Figure 2 page |
+| 7 | `f2b_08_switch_search.R`, then `f2b_09_figS7_switch_examples.R` | Fig. S7 |
+:::
+
+## [2F]{.panel-tag} What isoform-level tests add to DGE
+
+For each pair of broad cell types, the genes found by DTE or by DTU but not by DGE, among genes tested by DGE. DGE and DTE: DESeq2 on organoid × broad-cell-type pseudobulks (≥ 50 cells), adjusted P < 0.05. DTU: DTUrtle on single cells; a gene counts as DTU at gene q < 0.01 with at least one isoform at q < 0.01 and a change in isoform fraction > 0.2.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_02_deseq2.R (DGE and DTE)
+```{r}
+files_table(
+  script = file.path(F2, "f2b_02_deseq2.R"),
+  reads = c("output/DE_broad_v2_no_mt/pseudobulk_cache.rds" = "f2b_01_markers_and_pseudobulk.R"),
+  writes = c("output/DE_broad_v2_no_mt/<comparison>/RNA_full_results.csv", "output/DE_broad_v2_no_mt/<comparison>/iso_full_results.csv",
+             "output/DE_broad_v2_no_mt/contrast_summary.csv"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_02_deseq2.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_02_deseq2.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · dturtle_job_broad_v2.R and dturtle_broad_v2.slurm (DTU)
+```{r}
+files_table(
+  script = "code/dturtle_job_broad_v2.R",
+  run = "sbatch code/dturtle_broad_v2.slurm",
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = "Data processing"),
+  writes = c("output/DTU/DTUrtle_broad_v2_no_mt/<comparison>/dtu_table_<comparison>.csv", "output/DTU/DTUrtle_broad_v2_no_mt/<comparison>/dturtle_<comparison>.qs"),
+  note = "Resumable: resubmitting skips finished comparisons.")
+```
+::: {.panel-tabset}
+### dturtle_job_broad_v2.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/dturtle_job_broad_v2.R"
+#| code: !expr script_code("code/dturtle_job_broad_v2.R")
+```
+### dturtle_broad_v2.slurm
+```{bash}
+#| eval: false
+#| echo: true
+#| filename: "code/dturtle_broad_v2.slurm"
+#| code: !expr slurm_code("code/dturtle_broad_v2.slurm")
+```
+:::
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_03_panels_EF.R (Fig. 2F)
+The same script as Fig. 2E ([markers page](fig2_markers.qmd)); it draws 2F from the DESeq2 and DTUrtle results above and writes `f2b_layers_by_contrast.csv`.
+:::
+
+```{r}
+panel(file.path(F2, "Fig2F_broad_v2.pdf"), width = 75)
+```
+
+## [Table S3]{.panel-tag} DGE, DTE and DTU in every comparison
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_07_table_S3.R
+```{r}
+files_table(
+  script = file.path(F2, "f2b_07_table_S3.R"),
+  reads = c("output/DE_broad_v2_no_mt/<comparison>/RNA_full_results.csv" = "f2b_02", "output/DTU/DTUrtle_broad_v2_no_mt/<comparison>/dtu_table_<comparison>.csv" = "DTUrtle",
+            "analysis/figures/fig2/fig2_broad_v2/f2b_layers_by_contrast.csv" = "f2b_03"),
+  writes = c(file.path(F2, "Table_S3_DGE_DTE_DTU_contrast_summary_broad_v2.csv"), file.path(F2, "Table_S3_DGE_DTE_DTU_contrast_summary_broad_v2_README.txt")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_07_table_S3.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_07_table_S3.R")
+```
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · Table S3 (main columns) and its summary
+```{r}
+show_table(data.frame(
+  Measure = c("Genes found by DTE or DTU but not DGE", "  found by DTE", "  found by DTU", "Gain over DGE (%)", "Genes tested by DESeq2 (DGE)", "Genes tested by DTUrtle"),
+  `Median over 36 comparisons` = c(med(s3$fig2F_not_DGE_found_by_DTE_or_DTU), med(s3$fig2F_not_DGE_found_by_DTE), med(s3$fig2F_not_DGE_found_by_DTU),
+                                   med(round(s3$fig2F_pct_more_genes_than_DGE)), med(s3$n_genes_tested_DGE), med(s3$n_genes_tested_DTU)), check.names = FALSE))
+show_table(s3[, .(Comparison = contrast, `Cells A` = n_cells_A, `Cells B` = n_cells_B, `DGE genes` = n_sig_DGE_genes, `DTE isoforms` = n_sig_DTE_isoforms,
+                  `DTU genes` = n_sig_DTU_genes, `Not DGE: DTE` = fig2F_not_DGE_found_by_DTE, `Not DGE: DTU` = fig2F_not_DGE_found_by_DTU,
+                  `Gain %` = round(fig2F_pct_more_genes_than_DGE, 1))])
+table_path(file.path(F2, "Table_S3_DGE_DTE_DTU_contrast_summary_broad_v2.csv"))
+```
+:::
+
+## [2G–H]{.panel-tag} Isoform switches without a gene-level change
+
+G: isoform against gene fold change between intermediate progenitors and deep-layer projection neurons, one of the comparisons with the largest gain. H: *ERGIC3*, which switches from its canonical isoform (-202) to one with a 15-nt microexon (-203) with no change in the gene: structure, gene expression, isoform usage per organoid and the two isoforms on the UMAP.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_04_cache_GH.R (inputs of G–H)
+```{r}
+files_table(
+  script = file.path(F2, "f2b_04_cache_GH.R"),
+  reads = c("output/DE_broad_v2_no_mt/<comparison>/RNA_full_results.csv" = "f2b_02", "output/DTU/DTUrtle_broad_v2_no_mt/<comparison>/dtu_table_<comparison>.csv" = "DTUrtle"),
+  writes = c(file.path(F2, "f2b_gene_vs_isoform_IP_vs_DL_PN.csv"), file.path(F2, "f2b_ergic3_pb_broad.csv"), file.path(F2, "f2b_dtu_volcano_IP_vs_DL_PN.csv")),
+  note = "G–H are drawn by f2b_05_build_figure2.R (code on the [landscape page](fig2_landscape.qmd)), which also uses the ERGIC3 IsoVis image and 3-month UMAP in analysis/figures/fig2/fig2_v2/.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_04_cache_GH.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_04_cache_GH.R")
+```
+:::
+
+```{r}
+panel_crop(file.path(F2, "Figure2_broad_v2.pdf"), "fig2_GH", 0, 0.638, 1, 0.33)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · ERGIC3 isoform usage per organoid
+```{r}
+eg <- read_out(file.path(F2, "f2b_ergic3_pb_broad.csv"))[group %in% c("IP", "DL_PN")]
+iso <- c("ENST00000348547.7-ERGIC3", "ENST00000357394.8-ERGIC3"); isocols <- grep("^ENST", names(eg), value = TRUE)
+eg[, tot := rowSums(.SD), .SDcols = isocols]
+show_table(eg[, .(Organoid = sample, `Cell type` = ifelse(group == "IP", "Intermediate progenitors", "Deep-layer PNs"), Cells = n_cells,
+                  `ERGIC3-202 (canonical) %` = round(100 * get(iso[1]) / tot), `ERGIC3-203 (microexon) %` = round(100 * get(iso[2]) / tot))], max_static = 20)
+table_path(file.path(F2, "f2b_ergic3_pb_broad.csv"))
+```
+:::
+
+## [S7]{.panel-tag} More switches without a gene-level change
+
+Further genes with no change at the gene level and a switch at the isoform level. Rule 1: genes flat by DESeq2 (adjusted P ≥ 0.05, |log2FC| < 0.5) in which two isoforms change their share of the gene by ≥ 20 percentage points in opposite directions, separating every organoid. Rule 2: DTUrtle switches (gene and isoform q < 0.01, change ≥ 0.2) in genes that are not differentially expressed.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_08_switch_search.R and f2b_09_figS7_switch_examples.R
+```{r}
+files_table(
+  script = file.path(F2, "f2b_09_figS7_switch_examples.R"),
+  run = "Rscript analysis/figures/fig2/fig2_broad_v2/f2b_08_switch_search.R\nRscript analysis/figures/fig2/fig2_broad_v2/f2b_09_figS7_switch_examples.R",
+  writes = c(file.path(F2, "f2b_switch_all_hits.csv"), file.path(F2, "f2b_switch_best_per_gene.csv"), file.path(F2, "FigS7_isoform_switch_examples_broad_v2.pdf"),
+             file.path(F2, "FigS7_broad_v2_numbers.csv")))
+```
+::: {.panel-tabset}
+### f2b_08 (search)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_08_switch_search.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_08_switch_search.R")
+```
+### f2b_09 (figure)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_09_figS7_switch_examples.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_09_figS7_switch_examples.R")
+```
+:::
+:::
+
+```{r}
+panel(file.path(F2, "FigS7_isoform_switch_examples_broad_v2.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · the examples in Fig. S7
+```{r}
+s7 <- unique(read_out(file.path(F2, "FigS7_broad_v2_numbers.csv"))[, .(gene, contrast, gene_l2fc, gene_padj, dtu_gene_q)])
+show_table(s7[, .(Gene = gene, Comparison = contrast, `Gene log2FC` = round(gene_l2fc, 2), `Gene adj. P` = fmt_p(gene_padj), `DTU gene q` = fmt_p(dtu_gene_q))])
+table_path(file.path(F2, "FigS7_broad_v2_numbers.csv"))
+```
+:::

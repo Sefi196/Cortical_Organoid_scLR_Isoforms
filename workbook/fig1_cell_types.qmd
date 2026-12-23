@@ -1,0 +1,270 @@
+---
+title: "Figure 1 · Cell types at each time point"
+subtitle: "Fig. 1A–E · Fig. S2A–B · Table S2"
+---
+
+```{r}
+source("R/_common.R")
+```
+
+::: {.lead-in}
+Cells from eight organoids at 1, 3 and 6 months were clustered and annotated into 22 cell types, which were then grouped into nine broad cell types. This page shows the UMAPs, the marker genes behind each label, and how the cell types were grouped.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Every script runs from the project folder (R and package versions: see [Home](index.qmd)).
+
+**Starting data** (the annotated Seurat objects from data processing):
+
+| Object | Cells | Full path |
+|---|---|---|
+| 1 month | 2,498 | `output/seurat_objects/one_month/harm_iso_one_month.with_meta.qs` |
+| 3 months | 4,320 | `output/seurat_objects/three_month/harm_iso_three_month.with_meta.qs` |
+| 6 months | 2,795 | `output/seurat_objects/six_month/harm_iso_six_month.with_meta_upadted_subclsutering.qs` |
+| All three, merged | 9,613 | `output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs` |
+
+The 56 curated marker genes: `output/sups/Supplementary_marker_genes_celltype_dotplot.csv`. The grouping into broad cell types: `code/broad_celltype_groups.R` (Fig. S2B below).
+
+**Run order**
+
+| | Command (from the project folder) | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/figures/fig1/build_fig1DE_umaps_composition.R` | Fig. 1D; cells per cell type per organoid |
+| 2 | `Rscript analysis/figures/figS2_S3/build_figS2_S3.R` | marker expression per cell type (cache); Table S2, first version |
+| 3 | `Rscript analysis/figures/figS2_S3/build_figS3_dotplot_by_age.R` | marker expression per cell type and time point (cache) |
+| 4 | `Rscript analysis/figures/figS_ref_composition/rc04_expression_vs_reference.R` | RNA counts per cell (cache); see [Comparison with published data](fig1_published_data.qmd) |
+| 5 | `Rscript analysis/figures/figS2_S3/build_table_S2_add_hem_markers.R` | Table S2, second version |
+| 6 | `Rscript analysis/figures/figS2_S3/build_table_S2_v3.R` | Table S2 |
+| 7 | `Rscript analysis/figures/fig1/build_fig1F_marker_dotplot.R` | Fig. 1E |
+| 8 | `FIGS2A=1 Rscript analysis/figures/figS2_S3/build_figS3_by_timepoint.R` | Fig. S2A |
+| 9 | `FIGS2_COMBINED=1 Rscript analysis/figures/figS2_S3/build_figS2_replicate_composition.R` | Fig. S2B |
+:::
+
+## [1A–C]{.panel-tag} Study design, immunostaining, cells per organoid
+
+Drawn in Affinity Designer; no code. The number of cells in each organoid is in Table S1A ([Sequencing depth and detection](fig1_sequencing.qmd)).
+
+## [1D]{.panel-tag} UMAP of each time point
+
+Each time point on its own UMAP (Harmony integration of that time point's organoids), cells coloured by annotated cell type; every cell type is labelled at its densest point.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_fig1DE_umaps_composition.R
+```{r}
+files_table(
+  script = "analysis/figures/fig1/build_fig1DE_umaps_composition.R",
+  reads = c("output/seurat_objects/one_month/harm_iso_one_month.with_meta.qs" = "",
+            "output/seurat_objects/three_month/harm_iso_three_month.with_meta.qs" = "",
+            "output/seurat_objects/six_month/harm_iso_six_month.with_meta_upadted_subclsutering.qs" = "",
+            "code/broad_celltype_groups.R" = ""),
+  writes = c("analysis/figures/fig1/Fig1D_umaps.pdf", "analysis/figures/fig1/fig1E_cells_per_celltype_organoid.csv",
+             "analysis/figures/fig1/fig1DE_cache.rds"),
+  time = "~10 min the first time (loads the three objects), then ~30 s from the cache",
+  note = "In the published figure the same labels were placed on the authors' own rendering of these UMAPs (analysis/figures/fig1/build_fig1D_labels.R).")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig1/build_fig1DE_umaps_composition.R"
+#| code: !expr script_code("analysis/figures/fig1/build_fig1DE_umaps_composition.R")
+```
+:::
+
+```{r}
+panel("analysis/figures/fig1/Fig1D_umaps.pdf")
+```
+
+## [1E]{.panel-tag} Marker genes in the nine broad cell types
+
+The 56 curated marker genes across the nine broad cell types. Colour: mean expression, z-scored across the nine groups (clipped at ±2.5); dot size: % of cells in which the gene is detected (RNA assay).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_fig1F_marker_dotplot.R
+```{r}
+files_table(
+  script = "analysis/figures/fig1/build_fig1F_marker_dotplot.R",
+  reads = c("analysis/figures/figS2_S3/figS2_S3_cache.rds" = "build_figS2_S3.R",
+            "output/sups/Supplementary_marker_genes_celltype_dotplot.csv" = "",
+            "analysis/figures/figS2_S3/Table_S2_marker_genes_v3.csv" = "build_table_S2_v3.R",
+            "analysis/figures/figS_ref_composition/rc04_ours_rna_counts.qs" = "rc04_expression_vs_reference.R",
+            "code/broad_celltype_groups.R" = ""),
+  writes = c("analysis/figures/fig1/Fig1F_marker_dotplot.pdf", "analysis/figures/fig1/fig1F_dotplot_values.csv",
+             "analysis/figures/fig1/fig1F_group_cell_counts.csv"),
+  time = "~20 s",
+  note = "The file names keep the panel letter of an earlier layout (1F); the panel is Fig. 1E.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig1/build_fig1F_marker_dotplot.R"
+#| code: !expr script_code("analysis/figures/fig1/build_fig1F_marker_dotplot.R")
+```
+:::
+
+```{r}
+panel("analysis/figures/fig1/Fig1F_marker_dotplot.pdf")
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Values plotted
+```{r}
+v <- read_out("analysis/figures/fig1/fig1F_dotplot_values.csv")
+show_table(v)
+table_path("analysis/figures/fig1/fig1F_dotplot_values.csv")
+```
+:::
+
+## [S2A]{.panel-tag} Marker genes in every cell type at each time point
+
+The same markers in each of the 22 annotated cell types, one panel per time point. Z-scores are computed within each time point, so colours compare cell types of the same age.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_figS3_by_timepoint.R
+```{r}
+files_table(
+  script = "analysis/figures/figS2_S3/build_figS3_by_timepoint.R",
+  run = "FIGS2A=1 Rscript analysis/figures/figS2_S3/build_figS3_by_timepoint.R",
+  reads = c("analysis/figures/figS2_S3/figS3_by_age_cache.rds" = "build_figS3_dotplot_by_age.R",
+            "analysis/figures/figS2_S3/figS2_S3_cache.rds" = "build_figS2_S3.R",
+            "analysis/figures/fig1/fig1F_dotplot_values.csv" = "build_fig1F_marker_dotplot.R (gene order)",
+            "analysis/figures/figS2_S3/Table_S2_marker_genes_v3.csv" = "build_table_S2_v3.R",
+            "analysis/figures/figS_ref_composition/rc04_ours_rna_counts.qs" = "rc04_expression_vs_reference.R"),
+  writes = c("analysis/figures/figS2_S3/FigS2A_marker_dotplot_by_timepoint.pdf", "analysis/figures/figS2_S3/figS2A_marker_dotplot_values.csv"),
+  time = "~20 s",
+  note = "FIGS2A=1 selects this figure's version (all Table S2 markers, including the cortical-hem markers).")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS2_S3/build_figS3_by_timepoint.R"
+#| code: !expr script_code("analysis/figures/figS2_S3/build_figS3_by_timepoint.R")
+```
+:::
+
+```{r}
+panel("analysis/figures/figS2_S3/FigS2A_marker_dotplot_by_timepoint.pdf")
+```
+
+## [S2B]{.panel-tag} How the cell types were grouped
+
+The 22 annotated cell types and the nine broad cell types they form. Cell types outside the groups (Cajal–Retzius, cortical hem, neural crest, subcortical progenitors, unknown) are shown as "Other" in later figures.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · broad_celltype_groups.R (the grouping) and build_figS2_replicate_composition.R (the panel)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/broad_celltype_groups.R"
+#| code: !expr script_code("code/broad_celltype_groups.R")
+```
+```{r}
+files_table(
+  script = "analysis/figures/figS2_S3/build_figS2_replicate_composition.R",
+  run = "FIGS2_COMBINED=1 Rscript analysis/figures/figS2_S3/build_figS2_replicate_composition.R",
+  reads = c("analysis/figures/figS2_S3/figS2_S3_cache.rds" = "build_figS2_S3.R",
+            "analysis/figures/fig1/fig1E_replicate_jsd_pairs.csv" = "fig1E_replicate_composition_stats.R",
+            "code/broad_celltype_groups.R" = ""),
+  writes = c("analysis/figures/figS2_S3/FigS2B_celltype_grouping.pdf"),
+  time = "~20 s",
+  note = "Run without FIGS2_COMBINED=1, the same script draws Fig. S3C (see Replicate organoids).")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS2_S3/build_figS2_replicate_composition.R"
+#| code: !expr script_code("analysis/figures/figS2_S3/build_figS2_replicate_composition.R")
+```
+:::
+
+```{r}
+panel("analysis/figures/figS2_S3/FigS2B_celltype_grouping.pdf", width = 60)
+```
+
+## [Table S2]{.panel-tag} Marker genes used for annotation
+
+The marker genes behind each cell-type label, grouped by the population they mark, with the cell types in which each group is highest and the panels that show them.
+
+::: {.callout-note collapse="true" icon="false"}
+## Table S2
+```{r}
+t2 <- read_out("analysis/figures/figS2_S3/Table_S2_marker_genes_v3.csv")
+show_table(t2[, .(Order = plot_order, Gene = gene, Group = marker_group, Marks = group_label, `Highest in` = highest_in,
+                  `Second highest` = second_highest_in, `Shown in` = shown_in)])
+table_path("analysis/figures/figS2_S3/Table_S2_marker_genes_v3.csv")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · Table S2 in three steps
+Step 1, `build_figS2_S3.R` (under *Shared data* below), writes the first version with 56 genes. Step 2 adds the cortical-hem markers RSPO2 and LMX1A. Step 3 adds the markers checked against the annotation slides (TP73, LHX5, OTX2, ARX, MSX1) and moves FAM107A and PLXND1 to the groups where they are highest.
+
+```{r}
+files_table(
+  script = "analysis/figures/figS2_S3/build_table_S2_add_hem_markers.R",
+  reads = c("analysis/figures/figS2_S3/Table_S2_marker_genes.csv" = "build_figS2_S3.R",
+            "analysis/figures/figS_ref_composition/rc04_ours_rna_counts.qs" = "rc04_expression_vs_reference.R"),
+  writes = "analysis/figures/figS2_S3/Table_S2_marker_genes_v2.csv", time = "~1 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS2_S3/build_table_S2_add_hem_markers.R"
+#| code: !expr script_code("analysis/figures/figS2_S3/build_table_S2_add_hem_markers.R")
+```
+```{r}
+files_table(
+  script = "analysis/figures/figS2_S3/build_table_S2_v3.R",
+  reads = c("analysis/figures/figS2_S3/Table_S2_marker_genes_v2.csv" = "build_table_S2_add_hem_markers.R",
+            "analysis/figures/figS_ref_composition/rc04_ours_rna_counts.qs" = "rc04_expression_vs_reference.R"),
+  writes = "analysis/figures/figS2_S3/Table_S2_marker_genes_v3.csv", time = "~1 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS2_S3/build_table_S2_v3.R"
+#| code: !expr script_code("analysis/figures/figS2_S3/build_table_S2_v3.R")
+```
+:::
+
+## Shared data
+
+Two summaries of the merged object are computed once and read by several panels on this page.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_figS2_S3.R: marker expression per cell type
+```{r}
+files_table(
+  script = "analysis/figures/figS2_S3/build_figS2_S3.R",
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = "",
+            "output/sups/Supplementary_marker_genes_celltype_dotplot.csv" = "", "code/broad_celltype_groups.R" = ""),
+  writes = c("analysis/figures/figS2_S3/figS2_S3_cache.rds", "analysis/figures/figS2_S3/Table_S2_marker_genes.csv"),
+  time = "a few minutes (loads the merged object)",
+  note = "The figure pages this script also draws belong to an earlier layout; only the cache and the first Table S2 are used.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS2_S3/build_figS2_S3.R"
+#| code: !expr script_code("analysis/figures/figS2_S3/build_figS2_S3.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_figS3_dotplot_by_age.R: marker expression per cell type and time point
+```{r}
+files_table(
+  script = "analysis/figures/figS2_S3/build_figS3_dotplot_by_age.R",
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = "",
+            "output/sups/Supplementary_marker_genes_celltype_dotplot.csv" = "",
+            "analysis/figures/figS2_S3/figS2_S3_cache.rds" = "build_figS2_S3.R (self-check)"),
+  writes = "analysis/figures/figS2_S3/figS3_by_age_cache.rds", time = "~4 min (loads the merged object)",
+  note = "Its own figure page belongs to an earlier layout; only the cache is used.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS2_S3/build_figS3_dotplot_by_age.R"
+#| code: !expr script_code("analysis/figures/figS2_S3/build_figS3_dotplot_by_age.R")
+```
+:::

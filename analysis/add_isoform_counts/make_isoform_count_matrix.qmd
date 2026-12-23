@@ -1,0 +1,60 @@
+---
+title: "add_isofrom_counts"
+format: html
+editor: visual
+execute:
+  eval: false
+---
+
+#Add isoform coutns to the obejct
+
+```{r setup, include=FALSE}
+library(Seurat)
+library(dbplyr)
+library(Matrix)
+library(here)
+library(qs)
+library(tidyr)
+library(gridExtra)
+library(here)
+library(qs2)
+library(data.table)
+source(here("code","process_oarfish_files_to_counts_matrix.R"))
+```
+
+## R Markdown
+
+modify the script to remove all bambu genes. This will be done behind the scences in process_oarfish_files_to_counts_matrix
+
+```{r, echo=TRUE, eval=FALSE}
+# Example usage:
+# List of sample names
+sample_names <- c("org_1A",
+                  "org_1B",
+                  "org_3A",
+                  "org_3B",
+                  "org_3C",
+                  "org_6A",
+                  "org_6B",
+                  "org_6C"
+                  )
+
+# Loop through each sample and process the count files
+for (sample in sample_names) {
+  # Use tryCatch to handle errors
+  tryCatch({
+    # Call the function to process the sample
+    process_oarfish_files_to_counts_matrix(
+      sample_name = sample,
+      resource_table_path = here("output", "isoform_gene_dict.csv"),
+      output_dir = here("data","isoform_counts"),
+      input_dir = here::here("data/flames_output/"),
+      filter_bambu_Genes = TRUE
+    )
+  }, error = function(e) {
+    # Print the error message and exit the loop
+    cat("Error processing sample:", sample, "\nError message:", e$message, "\nExiting loop.\n")
+    stop(e)
+  })
+}
+```

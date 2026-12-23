@@ -1,0 +1,439 @@
+---
+title: "highly_expressed _novel_isofroms"
+---
+
+```{r}
+library(Seurat)
+library(dplyr)
+library(tibble)
+library(pheatmap)
+
+# Normalise
+iso_norm <- NormalizeData(merged_cortex, assay = "iso")
+iso_counts <- GetAssayData(iso_norm, assay = "iso", layer = "data")
+
+# Filter to novel isoforms
+novel_counts <- iso_counts[grep("^BambuTx", rownames(iso_counts)), ]
+
+# Top 10 by total expression
+top10 <- names(sort(rowSums(novel_counts), decreasing = TRUE)[1:10])
+
+# Load gene dictionary
+gene_dict <- read.csv(here::here("output/isoform_gene_dict.csv"))
+
+# Mean expression per cell type
+heatmap_df <- as.data.frame(t(as.matrix(novel_counts[top10, ]))) |>
+  dplyr::mutate(celltype = merged_cortex@meta.data$celltype) |>
+  dplyr::group_by(celltype) |>
+  dplyr::summarise(across(everything(), mean), .groups = "drop") |>
+  tibble::column_to_rownames("celltype")
+
+# Add gene names to labels
+labels <- gene_dict$gene_symbol[match(top10, gene_dict$transcript_id)]
+colnames(heatmap_df) <- ifelse(is.na(labels), top10,
+                                paste0(top10, " (", labels, ")"))
+
+# Z-score scale across cell types per isoform
+heatmap_scaled <- scale(heatmap_df)
+
+# Plot
+pheatmap::pheatmap(
+  t(heatmap_scaled),
+  cluster_rows  = TRUE,
+  cluster_cols  = TRUE,
+  color         = colorRampPalette(c("#4E79A7", "white", "#E15759"))(100),
+  fontsize      = 10,
+  angle_col     = 45,
+  main          = "Top 10 novel isoforms - mean expression by cell type",
+  filename      = here::here("output/top10_novel_isoforms_heatmap.pdf"),
+  width         = 12,
+  height        = 6
+)
+```
+
+```{r}
+# Set identity to cell type
+Idents(merged_cortex) <- "celltype"
+
+# Scale the novel isoforms
+merged_cortex <- ScaleData(merged_cortex, 
+                            assay    = "iso",
+                            features = top10)
+
+# Seurat heatmap — one row per isoform, cells grouped by cell type
+DoHeatmap(
+  merged_cortex,
+  assay    = "iso",
+  features = top10,
+  group.by = "celltype",
+  label    = TRUE,
+  size     = 3
+) + 
+  ggplot2::scale_fill_gradientn(
+    colours = c("#4E79A7", "white", "#E15759")
+  )
+```
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(ggrepel)
+
+# Get normalised data
+iso_norm_data <- GetAssayData(merged_cortex, assay = "iso", layer = "data")
+
+# Mean normalised expression per isoform across all cells
+mean_expr <- rowMeans(iso_norm_data)
+
+# Load gene dictionary
+gene_dict <- read.csv(here::here("output/isoform_gene_dict.csv"))
+
+# GAPDH isoform IDs
+gapdh_ids <- c(
+  "ENST00000496049.1-GAPDH",
+  "ENST00000229239.10-GAPDH",
+  "ENST00000396858.5-GAPDH",
+  "ENST00000466525.1-GAPDH",
+  "ENST00000396856.5-GAPDH",
+  "ENST00000396861.5-GAPDH",
+  "ENST00000619601.1-GAPDH",
+  "ENST00000492719.5-GAPDH",
+  "ENST00000474249.5-GAPDH",
+  "ENST00000396859.5-GAPDH"
+)
+
+# Build ranked dataframe — filter zeros first
+rank_df <- data.frame(
+  isoform_id = names(mean_expr),
+  expression = mean_expr,
+  is_novel   = grepl("^BambuTx", names(mean_expr))
+) |>
+  dplyr::mutate(
+    gene_name = gene_dict$gene_symbol[match(isoform_id, gene_dict$transcript_id)]
+  ) |>
+  dplyr::filter(expression > 0) |>
+  dplyr::arrange(dplyr::desc(expression)) |>
+  dplyr::mutate(rank = seq_len(dplyr::n()))
+
+# Top 10 novel isoforms
+top10_novel <- rank_df |>
+  dplyr::filter(is_novel) |>
+  dplyr::slice_min(order_by = rank, n = 10) |>
+  dplyr::mutate(
+    label = ifelse(is.na(gene_name), isoform_id,
+                   paste0(isoform_id, " (", gene_name, ")"))
+  )
+
+# GAPDH isoforms
+gapdh <- rank_df |>
+  dplyr::filter(isoform_id %in% gapdh_ids) |>
+  dplyr::mutate(label = paste0(isoform_id, " (GAPDH)"))
+
+# Background — everything except top 10 novel and GAPDH
+background <- rank_df |>
+  dplyr::filter(
+    !isoform_id %in% top10_novel$isoform_id,
+    !isoform_id %in% gapdh_ids
+  )
+
+# Plot
+ggplot2::ggplot() +
+  ggplot2::geom_point(
+    data   = background,
+    ggplot2::aes(x = rank, y = expression),
+    colour = "black", size = 0.4, alpha = 0.3
+  ) +
+  ggplot2::geom_point(
+    data   = top10_novel,
+    ggplot2::aes(x = rank, y = expression),
+    colour = "#E15759", size = 2.5
+  ) +
+  ggplot2::geom_point(
+    data   = gapdh,
+    ggplot2::aes(x = rank, y = expression),
+    colour = "#59A14F", size = 2.5
+  ) +
+  ggrepel::geom_text_repel(
+    data         = top10_novel,
+    ggplot2::aes(x = rank, y = expression, label = label),
+    colour       = "#E15759",
+    size         = 3,
+    max.overlaps = 20
+  ) +
+  ggrepel::geom_text_repel(
+    data         = gapdh,
+    ggplot2::aes(x = rank, y = expression, label = label),
+    colour       = "#59A14F",
+    size         = 3,
+    max.overlaps = 20
+  ) +
+  ggplot2::scale_y_log10() +
+  ggplot2::scale_x_continuous(labels = scales::comma) +
+  ggplot2::labs(
+    x        = "Isoform rank (by expression)",
+    y        = "Mean normalised expression (log10)",
+    title    = "Novel isoform expression rank plot",
+    subtitle = "Red = top 10 novel isoforms, Green = GAPDH isoforms, Black = all others"
+  ) +
+  ggplot2::theme_classic(base_size = 12)
+
+ggplot2::ggsave(
+  here::here("output/novel_isoform_rank_plot.pdf"),
+  width = 12, height = 6
+)
+```
+
+```{r}
+# Where do top 10 novel isoforms rank among ALL isoforms?
+
+top10_novel <- rank_df |>
+  dplyr::filter(is_novel) |>
+  dplyr::slice_min(order_by = rank, n = 50) |>
+  dplyr::mutate(
+    label = ifelse(is.na(gene_name), isoform_id,
+                   paste0(isoform_id, " (", gene_name, ")"))
+  )
+
+top10_novel |>
+  dplyr::select(isoform_id, gene_name, expression, rank) |>
+  dplyr::mutate(
+    total_isoforms = nrow(rank_df),
+    percentile     = round((1 - rank / nrow(rank_df)) * 100, 1)
+  ) |>
+  dplyr::arrange(rank)
+```
+
+```{r}
+gapdh |>
+  dplyr::select(isoform_id, gene_name, expression, rank) |>
+  dplyr::mutate(
+    total_isoforms = nrow(rank_df),
+    percentile     = round((1 - rank / nrow(rank_df)) * 100, 1)
+  ) |>
+  dplyr::arrange(rank)
+```
+
+```{r}
+
+out_dir <- here::here("output/highly_expressed_novel_isoforms")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+if (!exists("tableau10")) {
+  tableau10 <- c(
+    blue   = "#4E79A7",
+    orange = "#F28E2B",
+    teal   = "#76B7B2",
+    gold   = "#EDC948",
+    purple = "#B07AA1",
+    red    = "#E15759",
+    lgrey  = "#D3D3D3",
+    grey   = "#999999"
+  )
+}
+
+if (!exists("biotype_colours")) {
+  biotype_colours <- c(
+    "Protein coding"  = unname(tableau10["blue"]),
+    "lncRNA"          = unname(tableau10["orange"]),
+    "Retained intron" = unname(tableau10["teal"]),
+    "NMD"             = unname(tableau10["gold"]),
+    "Novel"           = unname(tableau10["purple"]),
+    "Pseudogene"      = unname(tableau10["red"]),
+    "Unannotated"     = unname(tableau10["lgrey"]),
+    "Other"           = unname(tableau10["grey"])
+  )
+}
+
+parent_gene_biotype_colours <- biotype_colours[c(
+  "Protein coding", "lncRNA", "Pseudogene"
+)]
+
+if (!exists("theme_paper")) {
+  theme_paper <- function() {
+    ggplot2::theme_classic(base_size = 16, base_family = "Arial") +
+      ggplot2::theme(
+        axis.line       = ggplot2::element_line(colour = "black", linewidth = 0.4),
+        axis.ticks      = ggplot2::element_line(colour = "black", linewidth = 0.4),
+        axis.text       = ggplot2::element_text(colour = "black", size = 15),
+        axis.title      = ggplot2::element_text(colour = "black", size = 16, face = "bold"),
+        plot.title      = ggplot2::element_text(hjust = 0.5, size = 17, face = "bold", family = "Arial"),
+        plot.margin     = ggplot2::margin(8, 8, 8, 8),
+        legend.position = "right"
+      )
+  }
+}
+
+simplify_gene_biotype <- function(gene_biotype) {
+  dplyr::case_when(
+    is.na(gene_biotype) | gene_biotype == "" ~ "Unannotated",
+    gene_biotype == "protein_coding" ~ "Protein coding",
+    gene_biotype %in% c("lncRNA", "lincRNA", "antisense", "processed_transcript",
+                        "sense_intronic", "macro_lncRNA") ~ "lncRNA",
+    stringr::str_detect(gene_biotype, "pseudogene") ~ "Pseudogene",
+    TRUE ~ "Other"
+  )
+}
+
+gene_biotype_lookup <- read.csv(
+  here::here("output/marker_analysis/no_mt_update/iso_only_parent_gene_biotype_enrichment/tables/parent_gene_biotype_lookup.csv")
+) %>%
+  dplyr::select(parent_gene, gene_biotype) %>%
+  dplyr::mutate(gene_biotype_group = simplify_gene_biotype(gene_biotype)) %>%
+  dplyr::distinct(parent_gene, .keep_all = TRUE)
+
+rank_annot <- rank_df %>%
+  dplyr::left_join(
+    isoform_df,
+    by = c("isoform_id" = "feature"),
+    suffix = c("_rank", "_annot")
+  ) %>%
+  dplyr::mutate(
+    parent_gene = dplyr::coalesce(gene_symbol, gene_name, external_gene_name)
+  ) %>%
+  dplyr::left_join(gene_biotype_lookup, by = "parent_gene") %>%
+  dplyr::mutate(
+    is_novel_final = dplyr::coalesce(is_novel_rank, is_novel_annot),
+    gene_biotype_group = dplyr::coalesce(gene_biotype_group, "Unannotated"),
+    gene_biotype_group = factor(gene_biotype_group, levels = names(parent_gene_biotype_colours))
+  )
+
+top5_novel_gene_biotypes <- rank_annot %>%
+  dplyr::filter(is_novel_final == TRUE, !is.na(gene_biotype_group)) %>%
+  dplyr::filter(gene_biotype_group %in% names(parent_gene_biotype_colours)) %>%
+  dplyr::arrange(gene_biotype_group, rank) %>%
+  dplyr::group_by(gene_biotype_group) %>%
+  dplyr::slice_head(n = 5) %>%
+  dplyr::ungroup() %>%
+  dplyr::mutate(
+    label = isoform_id,
+    short_label = isoform_id
+  ) %>%
+  dplyr::select(
+    gene_biotype_group, gene_biotype, parent_gene, isoform_id,
+    gene_name, gene_symbol, external_gene_name, expression, rank,
+    is_novel_final, transcript_biotype, biotype_group, is_canonical,
+    transcript_appris, label, short_label, dplyr::everything()
+  )
+
+write.csv(
+  top5_novel_gene_biotypes,
+  file.path(out_dir, "top5_novel_isoforms_by_parent_gene_biotype.csv"),
+  row.names = FALSE
+)
+
+highlight_ids <- top5_novel_gene_biotypes$isoform_id
+background_rank <- rank_annot %>%
+  dplyr::filter(!isoform_id %in% highlight_ids)
+
+p_rank_top5_biotype <- ggplot2::ggplot() +
+  ggplot2::geom_point(
+    data = background_rank,
+    ggplot2::aes(x = rank, y = expression),
+    colour = "grey78", size = 0.28, alpha = 0.45
+  ) +
+  ggplot2::geom_point(
+    data = top5_novel_gene_biotypes,
+    ggplot2::aes(x = rank, y = expression, fill = gene_biotype_group),
+    shape = 21, colour = "black", stroke = 0.25, size = 2.4
+  ) +
+  ggrepel::geom_text_repel(
+    data = top5_novel_gene_biotypes,
+    ggplot2::aes(x = rank, y = expression, label = short_label, colour = gene_biotype_group),
+    family = "Arial", size = 2.4, max.overlaps = Inf,
+    force = 8, force_pull = 0.15, max.time = 3, max.iter = 20000,
+    box.padding = 0.55, point.padding = 0.35, min.segment.length = 0,
+    segment.size = 0.25, segment.alpha = 0.65, seed = 1441,
+    show.legend = FALSE
+  ) +
+  ggplot2::scale_x_continuous(labels = scales::comma, expand = ggplot2::expansion(mult = c(0.01, 0.18))) +
+  ggplot2::scale_y_log10(
+    breaks = scales::breaks_log(n = 6),
+    labels = scales::label_number(accuracy = 0.001, trim = TRUE)
+  ) +
+  ggplot2::scale_fill_manual(values = parent_gene_biotype_colours, drop = FALSE, name = "Parent gene biotype") +
+  ggplot2::scale_colour_manual(values = parent_gene_biotype_colours, drop = FALSE, guide = "none") +
+  ggplot2::labs(
+    x = "Isoform rank across all detected isoforms",
+    y = "Mean normalised isoform expression (log10 scale)",
+    title = "Highly expressed novel isoforms occur across parent gene biotypes"
+  ) +
+  theme_paper() +
+  ggplot2::theme(
+    legend.position = "right",
+    legend.title = ggplot2::element_text(face = "bold", size = 12),
+    legend.text = ggplot2::element_text(size = 11),
+    plot.title = ggplot2::element_text(hjust = 0, size = 15),
+    axis.title = ggplot2::element_text(size = 13),
+    axis.text = ggplot2::element_text(size = 11)
+  )
+
+ggplot2::ggsave(file.path(out_dir, "top5_novel_isoforms_by_biotype_rank.pdf"), p_rank_top5_biotype, width = 8.8, height = 5.4, device = cairo_pdf)
+ggplot2::ggsave(file.path(out_dir, "top5_novel_isoforms_by_biotype_rank.png"), p_rank_top5_biotype, width = 8.8, height = 5.4, dpi = 300)
+
+heatmap_group_col <- dplyr::case_when(
+  "celltype" %in% colnames(merged_cortex@meta.data) ~ "celltype",
+  "lineage" %in% colnames(merged_cortex@meta.data) ~ "lineage",
+  TRUE ~ NA_character_
+)
+
+if (!is.na(heatmap_group_col)) {
+  selected_isoforms <- top5_novel_gene_biotypes$isoform_id
+  selected_isoforms <- selected_isoforms[selected_isoforms %in% rownames(iso_norm_data)]
+  group_df <- merged_cortex@meta.data %>%
+    tibble::rownames_to_column("cell") %>%
+    dplyr::mutate(group = .data[[heatmap_group_col]]) %>%
+    dplyr::filter(!is.na(group))
+
+  dot_heatmap_df <- purrr::map_dfr(selected_isoforms, function(iso) {
+    expr <- as.numeric(iso_norm_data[iso, group_df$cell, drop = TRUE])
+    tibble::tibble(cell = group_df$cell, group = group_df$group, isoform_id = iso, expr = expr) %>%
+      dplyr::group_by(isoform_id, group) %>%
+      dplyr::summarise(
+        mean_expr = mean(expr),
+        pct_detected = mean(expr > 0) * 100,
+        .groups = "drop"
+      )
+  }) %>%
+    dplyr::left_join(
+      top5_novel_gene_biotypes %>%
+        dplyr::select(isoform_id, parent_gene, gene_biotype_group, rank, expression),
+      by = "isoform_id"
+    ) %>%
+    dplyr::mutate(
+      isoform_label = paste0(isoform_id, " (rank ", scales::comma(rank), ")"),
+      isoform_label = factor(
+        isoform_label,
+        levels = rev(unique(top5_novel_gene_biotypes %>%
+          dplyr::arrange(rank) %>%
+          dplyr::mutate(isoform_label = paste0(isoform_id, " (rank ", scales::comma(rank), ")")) %>%
+          dplyr::pull(isoform_label)))
+      )
+    )
+
+  write.csv(dot_heatmap_df, file.path(out_dir, paste0("top5_novel_isoforms_", heatmap_group_col, "_dot_heatmap_data.csv")), row.names = FALSE)
+
+  p_dot_heatmap <- ggplot2::ggplot(dot_heatmap_df, ggplot2::aes(x = group, y = isoform_label)) +
+    ggplot2::geom_point(ggplot2::aes(size = pct_detected, colour = mean_expr)) +
+    ggplot2::facet_grid(gene_biotype_group ~ ., scales = "free_y", space = "free_y") +
+    ggplot2::scale_size_area(max_size = 4.8, limits = c(0, 100), breaks = c(10, 25, 50, 75), name = "Detected cells (%)") +
+    ggplot2::scale_colour_gradientn(colours = c("grey92", unname(tableau10["blue"]), unname(tableau10["red"])), name = "Mean expression") +
+    ggplot2::labs(x = NULL, y = NULL, title = paste0("Expression context for top novel isoforms by ", heatmap_group_col)) +
+    theme_paper() +
+    ggplot2::theme(
+      legend.position = "right",
+      axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, size = 9),
+      axis.text.y = ggplot2::element_text(size = 9, face = "italic"),
+      axis.title = ggplot2::element_blank(),
+      strip.background = ggplot2::element_rect(fill = "grey95", colour = NA),
+      strip.text.y = ggplot2::element_text(angle = 0, face = "bold", size = 9),
+      panel.spacing.y = grid::unit(0.25, "lines"),
+      plot.title = ggplot2::element_text(hjust = 0, size = 15)
+    )
+
+  ggplot2::ggsave(file.path(out_dir, paste0("top5_novel_isoforms_by_biotype_", heatmap_group_col, "_dot_heatmap.pdf")), p_dot_heatmap, width = 9.5, height = max(5.5, 0.23 * length(selected_isoforms) + 2.2), device = cairo_pdf)
+  ggplot2::ggsave(file.path(out_dir, paste0("top5_novel_isoforms_by_biotype_", heatmap_group_col, "_dot_heatmap.png")), p_dot_heatmap, width = 9.5, height = max(5.5, 0.23 * length(selected_isoforms) + 2.2), dpi = 300)
+}
+
+top5_novel_gene_biotypes
+
+```

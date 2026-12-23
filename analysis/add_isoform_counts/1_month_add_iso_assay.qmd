@@ -1,0 +1,255 @@
+---
+title: "1_month_add_iso_assay"
+format:
+  html:
+    toc: true
+    toc-location: right
+    code-fold: show
+execute:
+  eval: false
+  echo: true
+  warning: false
+  message: true
+  freeze: false
+params:
+  stage: "one_month"
+  sample_names:
+    - "org_1A"
+    - "org_1B"
+  iso_counts_dir: "data/isoform_counts"
+  gene_seurat_qs: "output/seurat_objects/{stage}/harm_{stage}.qs"
+  out_dir: "output/seurat_objects/{stage}"
+  dims_use: 15
+  resolution: 0.7
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+suppressPackageStartupMessages({
+  library(Seurat)
+  library(data.table)
+  library(here)
+  library(ggplot2)
+  library(patchwork)
+  library(qs)
+})
+
+set.seed(2025)
+
+# ---- Parameters ----
+stage        <- params$stage
+sample_names <- params$sample_names
+dims_use     <- params$dims_use
+resolution   <- params$resolution
+
+iso_counts_dir <- here(params$iso_counts_dir)
+
+gene_qs_path <- params$gene_seurat_qs
+gene_qs_path <- gsub("\\{stage\\}", stage, gene_qs_path)
+gene_qs_path <- here(gene_qs_path)
+
+out_dir <- params$out_dir
+out_dir <- gsub("\\{stage\\}", stage, out_dir)
+out_dir <- here(out_dir)
+
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+message("Stage: ", stage)
+message("Samples: ", paste(sample_names, collapse = ", "))
+message("ISO counts dir: ", iso_counts_dir)
+message("Gene Seurat (.qs): ", gene_qs_path)
+message("Output dir: ", out_dir)
+```
+
+## Goal
+
+For a given time point (`params$stage`), this report:
+
+1.  Reads isoform count CSVs (Oarfish) and builds a merged isoform Seurat object.
+2.  Filters isoform cells to match the cells present in the existing gene-level Seurat object.
+3.  Adds isoform counts as a new assay (`iso`) into the gene object and computes isoform-specific reductions (PCA/UMAP and optional Harmony integration).
+4.  Saves the updated gene object (QS + RDS).
+
+## 1) Build an isoform Seurat object from CSVs
+
+```{r}
+#| label: read-iso-csvs
+
+# Read an Oarfish gene_symbol count CSV into a Seurat object.
+# Expected format: first column = feature ID/name, remaining columns = cells.
+create_seurat_object_from_csv <- function(sample_name, input_dir, project_name) {
+  file_path <- here(input_dir, paste0("gene_symbol_oarfish_", sample_name, "_counts.csv"))
+  if (!file.exists(file_path)) stop("Missing counts file: ", file_path)
+
+  counts <- data.table::fread(file_path)
+  counts <- as.data.frame(counts)
+
+  rownames(counts) <- counts[[1]]
+  counts[[1]] <- NULL
+
+  CreateSeuratObject(counts = counts, project = project_name)
+}
+
+iso_seurat_objects <- setNames(vector("list", length(sample_names)), sample_names)
+
+for (i in seq_along(sample_names)) {
+  sample <- sample_names[i]
+  message(sprintf("Reading %d/%d: %s", i, length(sample_names), sample))
+
+  iso_seurat_objects[[sample]] <- create_seurat_object_from_csv(
+    sample_name  = sample,
+    input_dir    = iso_counts_dir,
+    project_name = sample
+  )
+}
+
+# Merge all samples into one object (add.cell.ids prefixes cell names with sample)
+iso.merged <- merge(
+  iso_seurat_objects[[sample_names[[1]]]],
+  y = iso_seurat_objects[sample_names[-1]],
+  add.cell.ids = sample_names,
+  project = stage
+)
+
+# Annotate metadata (sample, barcode, time_point)
+cell_ids <- colnames(iso.merged)
+iso.merged$sample     <- sub("_(?=[^_]+$).*", "", cell_ids, perl = TRUE) # before last "_"
+iso.merged$barcode    <- sub("^.*_", "", cell_ids)                      # after last "_"
+iso.merged$time_point <- stage
+
+iso.merged
+```
+
+## 2) Load the existing gene-level Seurat object
+
+```{r}
+#| label: load-gene-obj
+
+if (!file.exists(gene_qs_path)) stop("Gene Seurat file not found: ", gene_qs_path)
+obj <- qs::qread(gene_qs_path)
+obj
+```
+
+## 3) Filter isoform cells to match the gene object
+
+We keep only isoform cells that exist in the gene object. This ensures the `iso` assay aligns exactly with the gene object cells.
+
+```{r}
+#| label: filter-iso-to-gene
+
+gene_cells <- colnames(obj)
+
+iso.filt <- subset(iso.merged, cells = intersect(colnames(iso.merged), gene_cells))
+
+message("Iso cells before: ", ncol(iso.merged))
+message("Iso cells after : ", ncol(iso.filt))
+message("Gene cells      : ", ncol(obj))
+
+VlnPlot(iso.filt, features = c("nFeature_RNA", "nCount_RNA", "percent.mt"), ncol = 3)
+```
+
+## 4) Isoform-only UMAP (optional sanity check)
+
+This is just for quick visual QC in isoform space. It does not modify the gene object.
+
+```{r}
+#| label: iso-only-umap
+
+iso.filt <- NormalizeData(iso.filt)
+iso.filt <- FindVariableFeatures(iso.filt)
+iso.filt <- ScaleData(iso.filt)
+iso.filt <- RunPCA(iso.filt)
+
+ElbowPlot(iso.filt)
+
+iso.filt <- FindNeighbors(iso.filt, dims = 1:dims_use)
+iso.filt <- FindClusters(iso.filt, resolution = resolution)
+iso.filt <- RunUMAP(iso.filt, dims = 1:dims_use)
+
+p1 <- DimPlot(iso.filt, reduction = "umap", group.by = "orig.ident") + ggtitle("Iso-only: orig.ident")
+p2 <- DimPlot(iso.filt, reduction = "umap", group.by = "time_point") + ggtitle("Iso-only: time_point")
+p3 <- FeaturePlot(iso.filt, reduction = "umap", features = "nCount_RNA") + ggtitle("Iso-only: nCount_RNA")
+p4 <- FeaturePlot(iso.filt, reduction = "umap", features = "nFeature_RNA") + ggtitle("Iso-only: nFeature_RNA")
+
+(p1 | p2) / (p3 | p4)
+```
+
+## 5) Add the isoform assay to the gene object
+
+```{r}
+#| label: add-iso-assay
+
+# Seurat v5: join layers before extracting counts
+iso.filt <- JoinLayers(iso.filt)
+iso_counts <- iso.filt[["RNA"]]$counts
+
+# Ensure columns match the gene object exactly
+iso_counts <- iso_counts[, colnames(obj), drop = FALSE]
+
+obj[["iso"]] <- CreateAssay5Object(counts = iso_counts)
+obj
+```
+
+## 6) Compute isoform reductions and optional Harmony integration
+
+This section creates: - `pca_iso`, `umap_iso` (isoform structure without integration) - `harmony_iso`, `umap.harm_iso` (isoform structure after integrating layers split by `orig.ident`)
+
+```{r}
+#| label: iso-reductions-and-integration
+
+# --- Iso assay preprocessing (single layer) ---
+obj <- NormalizeData(obj, assay = "iso")
+obj <- FindVariableFeatures(obj, assay = "iso")
+obj <- ScaleData(obj, assay = "iso")
+
+obj <- RunPCA(obj, assay = "iso", reduction.name = "pca_iso")
+obj <- RunUMAP(obj, reduction = "pca_iso", dims = 1:dims_use, reduction.name = "umap_iso")
+
+# --- Optional: integrate iso layers by sample (orig.ident) ---
+obj[["iso"]] <- split(obj[["iso"]], f = obj$orig.ident)
+
+obj <- NormalizeData(obj, assay = "iso")
+obj <- FindVariableFeatures(obj, assay = "iso")
+obj <- ScaleData(obj, assay = "iso")
+obj <- RunPCA(obj, assay = "iso", reduction.name = "pca_iso")
+
+obj <- IntegrateLayers(
+  object          = obj,
+  assay           = "iso",
+  method          = HarmonyIntegration,
+  orig.reduction  = "pca_iso",
+  new.reduction   = "harmony_iso",
+  verbose         = FALSE
+)
+
+obj <- RunUMAP(
+  obj,
+  reduction      = "harmony_iso",
+  dims           = 1:dims_use,
+  reduction.name = "umap.harm_iso"
+)
+
+# Visualize iso UMAPs
+p_gene1 <- DimPlot(obj, reduction = "umap", label = TRUE) + ggtitle("Gene: UMAP (merged_gene)")
+p_gene2 <- DimPlot(obj, reduction = "umap.harm", label = TRUE) + ggtitle("Gene: UMAP (harmony_gene)")
+p_iso1 <- DimPlot(obj, reduction = "umap_iso", label = TRUE) + ggtitle("iso: UMAP (merged_iso)")
+p_iso2 <- DimPlot(obj, reduction = "umap.harm_iso", label = TRUE) + ggtitle("iso: UMAP (harmony_iso)")
+p_gene1| p_gene2| p_iso1 | p_iso2
+```
+
+## 7) Save outputs
+
+```{r}
+#| label: save
+
+out_qs  <- file.path(out_dir, paste0("harm_iso_", stage, ".qs"))
+#out_rds <- file.path(out_dir, paste0("seurat_filt_harm_annotated_iso_", stage, ".rds"))
+
+qs::qsave(obj, file = out_qs, preset = "fast")
+message("Saved QS:  ", out_qs)
+
+#saveRDS(obj, file = out_rds)
+#message("Saved RDS: ", out_rds)
+```

@@ -1,0 +1,253 @@
+---
+title: "Figure 3 · Isoforms that change along each lineage"
+subtitle: "tradeSeq · Fig. 3D · Fig. S9 · Table S4 · Fig. S10"
+---
+
+```{r}
+source("R/_common.R")
+RE  <- "output/uzquiano_label_transfer_no_mt_iso/tradseq_4lineage_all_isoforms/association_npoints6_reanalysis"
+UPD <- "analysis/figures/fig3/updated"
+as <- read_out(file.path(RE, "association/association_valid_na_significant_by_lineage.csv"))[lineage != "global"]
+m <- read_out(file.path(RE, "herring_style_lineage_specific_isoform_trends/tables/02_lineage_module_membership.csv"))
+per_iso <- m[, .(n_lin = uniqueN(lineage)), by = transcript_id]
+mods <- read_out(file.path(UPD, "tableS_temporal_modules/01_modules.csv"))
+```
+
+::: {.lead-in}
+Isoform expression was modelled along the four lineages of the tree with tradeSeq. `r fmt(nrow(per_iso))` isoforms changed with pseudotime in at least one lineage, `r sprintf("%.0f%%", 100 * mean(per_iso$n_lin == 1))` of them in one lineage only. Within each lineage they fall into temporal modules (`r nrow(mods)` in all), and module G04 follows the same dip and recovery in both projection-neuron lineages, with a shared RNA-processing program (Fig. S10).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the projected cells and the robustly detected isoforms ([Cells on the reference tree](fig3_tree.qmd)).
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `sbatch tradeSeq_CFuPN_CPN_Astroglia_GlialPrec_all_isoforms.slurm` | four-lineage GAM fit (cluster job: 32 CPUs, 800 GB, up to 7 days) |
+| 2 | `Rscript <RE>/scripts/01_rerun_association.R` | association test, 6 pseudotime points |
+| 3 | `Rscript <RE>/scripts/02_extract_curves.R` | fitted curves |
+| 4 | `Rscript <RE>/GO_valid_tested_background/scripts/03b_herring_GO_valid_tested_background.R` | modules and GO |
+| 5 | `Rscript analysis/figures/fig3/updated/module_gene_class_compute.R` | gene classes by module |
+| 6 | `Rscript analysis/figures/fig3/updated/build_fig3_assembly.R` | Figure 3 page; rebuilds panels C–I at their sizes (~8 min) |
+| 7 | `D_SUPP=1 Rscript analysis/figures/fig3/updated/build_panelD_module_programs.R`; `build_tableS_temporal_modules.R` | Fig. S9, Table S4 |
+| 8 | `Rscript <RE>/scripts/08_CFuPN_G04_vs_CPN_G04_overlap.R`; `build_figS_G04_two_examples.R`, `build_figS_G04_heatmap.R`, `assemble_figS_G04.R` | Fig. S10 |
+
+`<RE>` = `output/uzquiano_label_transfer_no_mt_iso/tradseq_4lineage_all_isoforms/association_npoints6_reanalysis`.
+:::
+
+## Isoforms associated with pseudotime (tradeSeq)
+
+Four paths through the tree: root → neuronal trunk → CFuPN or CPN tip, and root → glial trunk → astroglia or OPC tip. The counts of the robustly detected isoforms were fitted with a four-lineage negative-binomial GAM (`fitGAM`, 8 knots, global URD pseudotime) and tested with `associationTest` at six pseudotime points (BH within each lineage; FDR < 0.05). With the default 16 points, the test returns `NA` for about half the isoforms at 8 knots.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · tradeSeq_CFuPN_CPN_Astroglia_GlialPrec_all_isoforms.R (sections 1–8: cells, weights, GAM fit)
+```{r}
+files_table(script = "tradeSeq_CFuPN_CPN_Astroglia_GlialPrec_all_isoforms.R", run = "sbatch tradeSeq_CFuPN_CPN_Astroglia_GlialPrec_all_isoforms.slurm",
+            writes = "output/uzquiano_label_transfer_no_mt_iso/tradseq_4lineage_all_isoforms/full_sce_4lineage_all_isoforms.rds",
+            note = "Sections 9–16 of the script are not used in the paper and are not shown.")
+```
+::: {.panel-tabset}
+### R script
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "tradeSeq_CFuPN_CPN_Astroglia_GlialPrec_all_isoforms.R (lines 25–748)"
+#| code: !expr script_lines("tradeSeq_CFuPN_CPN_Astroglia_GlialPrec_all_isoforms.R", c(25, 748))
+```
+### job file
+```{bash}
+#| eval: false
+#| echo: true
+#| filename: "tradeSeq_CFuPN_CPN_Astroglia_GlialPrec_all_isoforms.slurm"
+#| code: !expr slurm_code("tradeSeq_CFuPN_CPN_Astroglia_GlialPrec_all_isoforms.slurm")
+```
+:::
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · 01_rerun_association.R (associationTest, nPoints = 6)
+```{r}
+files_table(script = file.path(RE, "scripts/01_rerun_association.R"),
+            writes = file.path(RE, "association/association_valid_na_significant_by_lineage.csv"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<RE>/scripts/01_rerun_association.R"
+#| code: !expr script_code(file.path(RE, "scripts/01_rerun_association.R"))
+```
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · isoforms associated with pseudotime in each lineage
+```{r}
+show_table(as[, .(Lineage = fifelse(lineage == "GlialPrec", "OPC (GlialPrec)", lineage), `Isoforms tested` = fmt(new_valid),
+                  `Not testable` = new_NA, `Associated (FDR < 0.05)` = fmt(new_FDR05))])
+table_path(file.path(RE, "association/association_valid_na_significant_by_lineage.csv"))
+```
+:::
+
+## [3D]{.panel-tag} Temporal isoform modules
+
+The fitted curve of each associated isoform (100 pseudotime points, `predictSmooth`, log, scaled 0–1) was clustered within its lineage (Euclidean, Ward.D2): 8 CFuPN, 8 CPN, 7 astroglia and 3 OPC modules. Each module's genes were tested for GO terms (clusterProfiler `enrichGO`, BH FDR < 0.05, background = all tested genes of the lineage) and gene classes (Mantel–Haenszel, stratified by isoforms per gene and expression). The panel shows a selection of modules: curves, cell states, top GO term and gene classes.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · 02_extract_curves.R and 03b_herring_GO_valid_tested_background.R (curves, modules, GO)
+```{r}
+files_table(script = file.path(RE, "GO_valid_tested_background/scripts/03b_herring_GO_valid_tested_background.R"),
+            run = "Rscript <RE>/scripts/02_extract_curves.R\nRscript <RE>/GO_valid_tested_background/scripts/03b_herring_GO_valid_tested_background.R",
+            writes = file.path(RE, "herring_style_lineage_specific_isoform_trends/tables/02_lineage_module_membership.csv"),
+            note = "Plotting sections 8–8C of 03b are not shown.")
+```
+::: {.panel-tabset}
+### 02_extract_curves.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<RE>/scripts/02_extract_curves.R"
+#| code: !expr script_code(file.path(RE, "scripts/02_extract_curves.R"))
+```
+### 03b (modules and GO)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<RE>/GO_valid_tested_background/scripts/03b_herring_GO_valid_tested_background.R (lines 1–2057, 3418–3506)"
+#| code: !expr script_lines(file.path(RE, "GO_valid_tested_background/scripts/03b_herring_GO_valid_tested_background.R"), list(c(1, 2057), c(3418, 3506)))
+```
+:::
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · module_gene_class_compute.R and build_panelD_module_programs.R
+```{r}
+files_table(script = file.path(UPD, "build_panelD_module_programs.R"),
+            run = "Rscript analysis/figures/fig3/updated/module_gene_class_compute.R\nRscript analysis/figures/fig3/updated/build_panelD_module_programs.R   # called by build_fig3_assembly.R at the panel's size",
+            writes = c(file.path(UPD, "module_gene_class_enrichment.csv"), file.path(UPD, "fig3_panelD_module_programs.pdf")))
+```
+::: {.panel-tabset}
+### module_gene_class_compute.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/module_gene_class_compute.R"
+#| code: !expr script_code(file.path(UPD, "module_gene_class_compute.R"))
+```
+### build_panelD_module_programs.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_panelD_module_programs.R"
+#| code: !expr script_code(file.path(UPD, "build_panelD_module_programs.R"))
+```
+:::
+:::
+
+```{r}
+panel(file.path(UPD, "fig3_panelD_module_programs.pdf"), width = 75)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · gene classes over- or under-represented in a module
+```{r}
+gc <- read_out(file.path(UPD, "module_gene_class_enrichment.csv"))[fdr_mh < 0.05][order(lineage, module, fdr_mh)]
+show_table(gc[, .(Module = module, Class = class, `% of module genes` = round(pct_class_in_module, 1), `% in other modules` = round(pct_class_in_rest, 1),
+                  `Odds ratio (MH)` = round(or_mh, 2), FDR = fmt_p(fdr_mh))])
+table_path(file.path(UPD, "module_gene_class_enrichment.csv"))
+```
+:::
+
+## [S9]{.panel-tag} All 26 modules · [Table S4]{.panel-tag}
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · Fig. S9 and Table S4
+```{r}
+files_table(script = file.path(UPD, "build_tableS_temporal_modules.R"),
+            run = "D_SUPP=1 Rscript analysis/figures/fig3/updated/build_panelD_module_programs.R\nRscript analysis/figures/fig3/updated/build_tableS_temporal_modules.R",
+            writes = c(file.path(UPD, "FigS9_temporal_modules.pdf"), file.path(UPD, "tableS_temporal_modules/01_modules.csv"), file.path(UPD, "TableS_temporal_isoform_modules.xlsx")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_tableS_temporal_modules.R"
+#| code: !expr script_code(file.path(UPD, "build_tableS_temporal_modules.R"))
+```
+:::
+
+```{r}
+panel(file.path(UPD, "FigS9_temporal_modules.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · the 26 modules (Table S4)
+```{r}
+show_table(mods[, .(Module = module, Trend = trend_class, Isoforms = n_isoforms, Genes = n_genes,
+                    `Main cell state` = sprintf("%s (%.0f%%)", dominant_cell_state, dominant_cell_state_share_pct), `Top GO terms` = top_GO_terms)])
+table_path(file.path(UPD, "tableS_temporal_modules/01_modules.csv"))
+```
+:::
+
+## [S10]{.panel-tag} A shared RNA-processing program in projection neurons
+
+CFuPN-G04 and CPN-G04 were found separately but follow the same dip and recovery. Their overlap was tested with one-sided Fisher's exact tests (universe: isoforms or genes dynamic in both lineages). Panel C shows observed expression in pseudotime bins (summed reads over summed tradeSeq offsets), not fitted curves.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · 08_CFuPN_G04_vs_CPN_G04_overlap.R and the Fig. S10 scripts
+```{r}
+files_table(script = file.path(UPD, "assemble_figS_G04.R"),
+            run = paste(c("Rscript <RE>/scripts/08_CFuPN_G04_vs_CPN_G04_overlap.R",
+                          paste0("Rscript analysis/figures/fig3/updated/", c("build_figS_G04_two_examples.R", "build_figS_G04_heatmap.R", "assemble_figS_G04.R"))), collapse = "\n"),
+            writes = file.path(UPD, "FigS_G04_RNA_processing_program.pdf"))
+```
+::: {.panel-tabset}
+### 08 (overlap)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<RE>/scripts/08_CFuPN_G04_vs_CPN_G04_overlap.R"
+#| code: !expr script_code(file.path(RE, "scripts/08_CFuPN_G04_vs_CPN_G04_overlap.R"))
+```
+### examples
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_figS_G04_two_examples.R"
+#| code: !expr script_code(file.path(UPD, "build_figS_G04_two_examples.R"))
+```
+### heatmap
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_figS_G04_heatmap.R"
+#| code: !expr script_code(file.path(UPD, "build_figS_G04_heatmap.R"))
+```
+### assembly
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/assemble_figS_G04.R"
+#| code: !expr script_code(file.path(UPD, "assemble_figS_G04.R"))
+```
+:::
+:::
+
+```{r}
+panel(file.path(UPD, "FigS_G04_RNA_processing_program.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · overlap of CFuPN-G04 and CPN-G04
+```{r}
+fish <- function(a, b, U) {
+  a <- intersect(a, U); b <- intersect(b, U); k <- length(intersect(a, b)); e <- length(a) * length(b) / length(U)
+  data.frame(`CFuPN-G04` = length(a), `CPN-G04` = length(b), Shared = k, Expected = round(e), Fold = round(k / e, 2),
+             Universe = fmt(length(U)), `P (one-sided Fisher)` = fmt_p(fisher.test(matrix(c(k, length(a) - k, length(b) - k,
+             length(U) - length(a) - length(b) + k), 2), alternative = "greater")$p.value), check.names = FALSE)
+}
+g4 <- m[module %in% c("CFuPN-G04", "CPN-G04")]
+Ug <- intersect(m[lineage == "CFuPN", gene_symbol], m[lineage == "CPN", gene_symbol])
+Ui <- intersect(m[lineage == "CFuPN", transcript_id], m[lineage == "CPN", transcript_id])
+show_table(cbind(Level = c("Genes", "Isoforms"), rbind(
+  fish(g4[module == "CFuPN-G04", gene_symbol], g4[module == "CPN-G04", gene_symbol], Ug),
+  fish(g4[module == "CFuPN-G04", transcript_id], g4[module == "CPN-G04", transcript_id], Ui))))
+```
+:::

@@ -1,0 +1,63 @@
+---
+title: "Code workbook"
+subtitle: "Unlocking isoform programs underlying brain development and psychiatric disease with long-read scRNA-seq"
+---
+
+```{r}
+source("R/_common.R")
+```
+
+::: {.hero}
+**Every panel of the paper, with the code that made it.** Data processing first, then one section per figure. Each panel is shown as the code wrote it; open *Code* for the script, the command to run it and what it makes, and *Results* for the numbers behind the panel.
+:::
+
+## How to use this workbook
+
+- **Data processing first, then the figures.** *Data processing* goes from the FLAMES v2 outputs (BLAZE barcodes, gene and isoform counts) through quality control, integration and cell-type annotation to the four objects every figure starts from. The figure pages follow, with supplementary figures and tables next to the main panel they support.
+- **Open what you need.** Each panel has <span style="color:#2780e3; font-weight:600">Code</span> sections (script, command, output) and <span style="color:#495057; font-weight:600">Results</span> sections (the tables behind the panel). Each page starts with a folded *Before you start* section that lists its starting data and the order to run its scripts.
+- **Paths start at the project folder.** Every path in the workbook (`data/…`, `output/…`, `analysis/…`, `code/…`) is relative to the project folder, and every script runs from there. On our system the project folder is:
+
+```{r}
+#| results: asis
+cat(sprintf("<pre class=\"run\" style=\"background:#f8f9fa; padding:8px 10px; border-radius:4px;\">cd %s</pre>", ROOT))
+```
+
+## Data
+
+| | Where |
+|---|---|
+| Raw long reads | ENA, project PRJEB132764 |
+| Counts, cell metadata, isoform annotation, atlas data | Zenodo, [doi:10.5281/zenodo.25550285](https://doi.org/10.5281/zenodo.25550285) |
+| Interactive atlas | [LongViewSC](https://longviewsc.researchsoftware.unimelb.edu.au/) |
+| Code (scripts at the paths shown on each page) | [`r sub('^https://', '', REPO_URL)`](`r REPO_URL`) |
+
+## Starting from the public data
+
+The workbook shows the files as they are in our project folder. Readers start from the public files instead:
+
+| Pages | In the workbook | Public file |
+|---|---|---|
+| Data processing | FLAMES v2 outputs (BLAZE barcodes, gene and isoform counts) | ENA raw reads; FLAMES v2 run as described in the Methods |
+| Figures 1–5 | the final objects in `output/seurat_objects/no_mt_iso_assays/` | `cortex_organoid_counts_mtx.zip` (gene and isoform counts) + `cortex_organoid_cells.tsv.gz` (cell types, broad cell types, QC, UMAP of each time point) |
+| Figures 3–5 (tree) | the cells placed on the URD tree | `tree_segment` and `pseudotime` columns of `cortex_organoid_cells.tsv.gz` |
+| Figures 2–4 (isoform structure) | `data/ref_files/isoform_annotated.gtf` and the SQANTI3 output | `cortex_organoid_transcriptome.gtf.gz` and `cortex_organoid_isoforms.tsv.gz` |
+
+Two steps need a computing cluster and are re-run from these files: tradeSeq (Figure 3; 32 CPUs, 800 GB memory, several days), which also uses the output of the projection script `match_query_on_uzquiano_data.r`, and DTUrtle (Figure 2F and the switching risk isoforms of Figure 5; 32 CPUs, 320 GB memory). The public isoform matrix holds the 202,597 isoforms with reads; the 20,850 isoforms with no reads in any cell are left out, and they are included only in the "quantified" counts of Fig. 2A.
+
+## Software
+
+::: {.callout-note collapse="true" icon="false"}
+## R, packages and tools
+R packages are pinned with renv. To install the same versions, start R in the project folder and run `renv::restore()` (lock file: `renv.lock`). The figure scripts also call Ghostscript (`gs`) to scale PDF text, `samtools` for read counts, and Python 3 for downloads from the Single Cell Portal.
+
+```{r}
+lk <- jsonlite::fromJSON(fp("renv.lock"), simplifyVector = FALSE)
+pk <- c("Seurat", "SeuratObject", "data.table", "ggplot2", "patchwork", "qs", "Matrix", "edgeR", "limma", "tradeSeq", "DTUrtle", "clusterProfiler", "muscat")
+v <- vapply(pk, function(p) if (!is.null(lk$Packages[[p]])) lk$Packages[[p]]$Version else NA_character_, "")
+show_table(data.table(Software = c("R", pk), Version = c(lk$R$Version, v))[!is.na(Version)], max_static = 20)
+```
+:::
+
+## Build information
+
+This site was built on `r format(Sys.Date(), "%d %B %Y")`.

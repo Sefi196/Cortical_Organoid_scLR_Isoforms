@@ -1,0 +1,205 @@
+---
+title: "Assign cell type"
+freeze: false
+execute:
+  echo: true
+  warning: false
+  message: false
+  eval: true
+---
+
+## Context
+
+Previous cortex cell-type annotation was performed by Maria J (2025) on an older FLAMESv1 object.\
+FLAMES has since been updated so we will re-annotate cells. First we assess barcode overlap between the old annotated object and the current Harmony-integrated object, then transfer the old annotations where possible (missing cells remain `NA`).
+
+```{r}
+library(here)
+library(qs)
+library(Seurat)
+library(dplyr)
+
+set.seed(2025)
+
+# ---- setup ----
+stage <- "one_month"   # e.g. "three_month", "six_month"
+
+# ---- file paths ----
+harm_qs_path <- here("output", "seurat_objects", stage, paste0("harm_", stage, ".qs"))
+old_rds_path <- here("output", "seurat_objects", stage, paste0("old_flamesv1_harm_", stage, ".rds"))
+
+stopifnot(file.exists(harm_qs_path))
+stopifnot(file.exists(old_rds_path))
+
+# ---- load objects ----
+harm_obj <- qread(harm_qs_path)
+old_obj  <- readRDS(old_rds_path)
+```
+
+## Barcode overlap between objects
+
+```{r}
+# Barcodes (new vs old)
+bc_new <- harm_obj$barcode
+bc_old <- old_obj$Barcode
+
+stopifnot(!is.null(bc_new), !is.null(bc_old))
+
+# Overlap + differences
+bc_shared   <- intersect(bc_new, bc_old)
+bc_new_only <- setdiff(bc_new, bc_old)
+bc_old_only <- setdiff(bc_old, bc_new)
+
+overlap_stats <- c(
+  n_new = length(bc_new),
+  n_old = length(bc_old),
+  n_shared = length(bc_shared),
+  n_new_only = length(bc_new_only),
+  n_old_only = length(bc_old_only),
+  pct_new_in_old = length(bc_shared) / length(bc_new),
+  pct_old_in_new = length(bc_shared) / length(bc_old)
+)
+
+overlap_stats
+```
+
+### Visualise where the non-overlapping cells sit on the UMAP
+
+```{r, fig.width=10, fig.height=5}
+# Flag cells in the new object as shared vs new-only (relative to the old object)
+harm_obj$barcode_overlap <- ifelse(harm_obj$barcode %in% bc_old, "shared", "new_only")
+
+p_overlap <- DimPlot(
+  harm_obj,
+  reduction = "umap.harm",
+  group.by = "barcode_overlap"
+) + ggplot2::ggtitle("Barcode overlap vs old annotated object")
+
+print(p_overlap)
+
+# Highlight only "new_only" cells
+cells_new_only <- colnames(harm_obj)[harm_obj$barcode %in% bc_new_only]
+
+p_highlight <- DimPlot(
+  harm_obj,
+  reduction = "umap.harm",
+  cells.highlight = cells_new_only
+) + ggplot2::ggtitle("Cells present only in new object (no old annotation)")
+
+print(p_highlight)
+```
+
+## Transfer old annotations onto the new object
+
+```{r}
+# Old per-cell annotation vector (aligned to old object's barcodes)
+ann_old <- old_obj$cluster_annotations
+stopifnot(length(ann_old) == length(bc_old))
+
+# Map old annotations onto the new barcode order (NAs for missing)
+idx <- match(bc_new, bc_old)
+ann_mapped <- ann_old[idx]
+
+# Attach to new object's meta.data (aligned to cells)
+names(ann_mapped) <- colnames(harm_obj)
+harm_obj[["cluster_annotations_old"]] <- ann_mapped
+
+# Sanity checks
+table(is.na(harm_obj$cluster_annotations_old))
+
+head(harm_obj@meta.data[, c("barcode", "barcode_overlap", "cluster_annotations_old")])
+```
+
+### Plot transferred labels
+
+```{r, fig.width=10, fig.height=5}
+DimPlot(
+  harm_obj,
+  reduction = "umap.harm",
+  group.by = "cluster_annotations_old",
+  label = TRUE,
+  repel = TRUE
+) + ggplot2::ggtitle("Old cluster annotations mapped onto new object (NAs = no match)")
+```
+
+Save files
+
+```{r, eval=FALSE}
+
+harm_qs_path <- here("output", "seurat_objects", stage, paste0("harm_", stage, ".qs"))
+harm_rds_path <- here("output", "seurat_objects", stage,  paste0("harm_", stage, ".rds"))
+                     
+qs::qsave(harm_obj, file = harm_qs_path, preset = "fast")
+message("Saved QS:  ", harm_qs_path)
+
+saveRDS(harm_obj, file = harm_rds_path) # need rds files for Maria
+message("Saved RDS: ", harm_rds_path)
+```
+
+## Assign updated cell types
+
+We will assign cell types based on sub clusters col 'seurat_clusters_subclustered'
+
+-   Annotations provided by MJ
+
+-   We will also provide a broad cluster
+
+```{r, fig.width=10, fig.height=5}
+# I relabel the subclustered cluster IDs while keeping the default numeric clusters in metadata.
+
+# Mapping for 1 month
+map <- c(
+  "0"   = "aRG",
+  "1"   = "IPs",
+  "2"   = "Preplate/Subplate Neurons",
+  "3_0" = "aRG",
+  "3_1" = "aRG",
+  "4"   = "aRG (cycling)",
+  "5"   = "Preplate/Subplate Neurons",
+  "6"   = "Preplate/Subplate Neurons",
+  "7"   = "aRG (cycling)",
+  "8"   = "CH",
+  "9_0"   = "DL PNs",
+  "9_1"   = "Unknown",
+  "10"  = "Subcortical progenitors",
+  "11"  = "aRG",
+  "12"  = "Newborn DL PNs",
+  "13"  = "Preplate/Subplate Neurons",
+  "14"  = "pre-delaminating Neural Crest",
+  "15"  = "Cajal-Retzius"
+)
+
+# Create a labelled column from the subclustered IDs
+harm_obj$celltype <- unname(map[as.character(harm_obj$seurat_clusters_subclustered)])
+
+# Check for any IDs that didn't map
+unmapped <- sort(unique(as.character(harm_obj$seurat_clusters_subclustered)[is.na(harm_obj$celltype)]))
+if (length(unmapped) > 0) {
+  message("Unmapped seurat_clusters_subclustered IDs (left as NA): ",
+          paste(unmapped, collapse = ", "))
+}
+
+# Optional: nice legend order
+harm_obj$celltype <- factor(harm_obj$celltype, levels = unique(unname(map)))
+
+# Set identities to your labels
+Idents(harm_obj) <- "celltype"
+
+# Plot
+DimPlot(harm_obj, reduction = "umap.harm", label = TRUE, group.by = "celltype") | DimPlot(harm_obj, reduction = "umap.harm", label = T, group.by = "seurat_clusters_subclustered")
+
+
+```
+
+## save files
+
+```{r}
+harm_qs_path <- here("output", "seurat_objects", stage, paste0("harm_", stage, ".qs"))
+harm_rds_path <- here("output", "seurat_objects", stage,  paste0("harm_", stage, ".rds"))
+                     
+qs::qsave(harm_obj, file = harm_qs_path, preset = "fast")
+message("Saved QS:  ", harm_qs_path)
+
+saveRDS(harm_obj, file = harm_rds_path) # need rds files for Maria
+message("Saved RDS: ", harm_rds_path)
+```

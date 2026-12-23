@@ -1,0 +1,180 @@
+---
+title: "Figure 5 · Risk isoforms that switch between cell types"
+subtitle: "Fig. 5F–G · Fig. S14 · Table S9"
+---
+
+```{r}
+source("R/_common.R")
+RWS <- "analysis/iso_enrichment/risk_where_expressed"; F5 <- "analysis/figures/fig5"
+DIS <- c("SCZ", "BD", "MDD", "ASD", "ADHD")
+s9 <- read_out("output/sups/Table_S9_risk_isoform_usage_switches_broad_v2.csv")
+nd <- s9[, .(tested = all(!is.na(gene_DESeq2_padj_same_comparison)), flat = all(gene_DESeq2_padj_same_comparison >= 0.05)), by = transcript_id]
+```
+
+::: {.lead-in}
+`r uniqueN(s9$transcript_id)` risk isoforms in `r uniqueN(s9$gene)` genes change their share of the gene's reads between broad cell types (Table S9); in `r nd[tested & flat, .N]` of them the gene itself is not differentially expressed in the same comparison. In *INO80E* (SCZ, 16p11.2), projection neurons switch to *INO80E-201*, the isoform whose lower expression is associated with SCZ risk, while the gene stays flat.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the DTUrtle results of Figure 2 ([DGE, DTE and DTU](fig2_differences.qmd)), the risk lists, and the splicing and isoform association database `data/iso_risk/Splicing_Isoform_Database_16-3-26.xlsx`.
+
+| | Command (scripts in `analysis/iso_enrichment/risk_where_expressed/`) | Makes |
+|---|---|---|
+| 1 | `Rscript …/rw19b_cache_dtu_and_pseudobulk_broad_v2.R` | DTU results and usage pseudobulks for risk genes |
+| 2 | `Rscript …/rw54_risk_isoform_direction.R` | direction of risk per isoform |
+| 3 | `Rscript …/rw63_ino80e_criteria_scan.R`, then `rw73_table_S9_switches.R` | switch calls, Table S9 |
+| 4 | `Rscript …/rw65_example_evidence_scan.R` | fine-mapping and junction colocalisation for each switch |
+| 5 | `FIG_EX_WIDE=1 Rscript analysis/figures/fig5/build_fig5_panelEF_ino80e_change.R` | Fig. 5F–G |
+| 6 | `Rscript analysis/figures/fig5/figS13/build_figS13_risk_examples.R` | Fig. S14 |
+:::
+
+## Switch calls
+
+A risk isoform switches when, in the same comparison of two broad cell types, DTUrtle gives a transcript-level q < 0.05 and the isoform's mean share of its gene's reads differs by ≥ 10 percentage points (organoid × broad-cell-type pseudobulks with ≥ 20 reads for the gene, averaged over organoids). The direction of risk is the sign of the lead isoform-level association (isoform TWAS Z).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rw19b, rw54, rw63 and rw73 (Table S9)
+```{r}
+files_table(script = file.path(RWS, "rw73_table_S9_switches.R"),
+            run = paste0("Rscript analysis/iso_enrichment/risk_where_expressed/", c("rw19b_cache_dtu_and_pseudobulk_broad_v2.R", "rw54_risk_isoform_direction.R",
+                         "rw63_ino80e_criteria_scan.R", "rw73_table_S9_switches.R"), collapse = "\n"),
+            writes = "output/sups/Table_S9_risk_isoform_usage_switches_broad_v2.csv")
+```
+::: {.panel-tabset}
+### rw19b
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw19b_cache_dtu_and_pseudobulk_broad_v2.R"
+#| code: !expr script_code(file.path(RWS, "rw19b_cache_dtu_and_pseudobulk_broad_v2.R"))
+```
+### rw54
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw54_risk_isoform_direction.R"
+#| code: !expr script_code(file.path(RWS, "rw54_risk_isoform_direction.R"))
+```
+### rw63
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw63_ino80e_criteria_scan.R"
+#| code: !expr script_code(file.path(RWS, "rw63_ino80e_criteria_scan.R"))
+```
+### rw73
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw73_table_S9_switches.R"
+#| code: !expr script_code(file.path(RWS, "rw73_table_S9_switches.R"))
+```
+:::
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · switching risk isoforms per disorder (Table S9)
+```{r}
+x <- s9[, .N, by = .(Disorder = factor(disorder, DIS))][order(Disorder)]
+show_table(rbind(x[, .(Disorder = as.character(Disorder), `Switching risk isoforms` = N)],
+                 data.table(Disorder = "All (distinct isoforms)", `Switching risk isoforms` = uniqueN(s9$transcript_id))))
+table_path("output/sups/Table_S9_risk_isoform_usage_switches_broad_v2.csv")
+```
+:::
+
+## [5F–G]{.panel-tag} INO80E
+
+F: structures of *INO80E-207* and *INO80E-201* (which skips a 117-nt exon) with the isoform-level SCZ association. G: gene expression (flat across cell types) above the usage of each isoform per cell type, with the DTU tests.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_fig5_panelEF_ino80e_change.R
+```{r}
+files_table(script = file.path(F5, "build_fig5_panelEF_ino80e_change.R"), run = "FIG_EX_WIDE=1 Rscript analysis/figures/fig5/build_fig5_panelEF_ino80e_change.R",
+            writes = c(file.path(F5, "fig5_panel_F_ino80e_risk.pdf"), file.path(F5, "fig5_panel_E_ino80e_change.pdf")),
+            note = "File names are older than the panel letters: fig5_panel_F_… is panel F, fig5_panel_E_… is panel G.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig5/build_fig5_panelEF_ino80e_change.R"
+#| code: !expr script_code(file.path(F5, "build_fig5_panelEF_ino80e_change.R"))
+```
+:::
+
+```{r}
+panel(file.path(F5, "fig5_panel_F_ino80e_risk.pdf"))
+panel(file.path(F5, "fig5_panel_E_ino80e_change.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · INO80E in Table S9
+```{r}
+show_table(s9[gene == "INO80E", .(Isoform = risk_isoform, Comparison = comparison, `Change (pp)` = change_pct_points_A_minus_B, `DTU q` = fmt_p(dtu_transcript_q),
+                                  `Lead isoform Z` = lead_isoform_Z, Direction = risk_direction, `Gene adj. P` = signif(gene_DESeq2_padj_same_comparison, 2),
+                                  `aRG %` = usage_pct_aRG, `DL PN %` = usage_pct_DL_PN, `Preplate %` = usage_pct_Preplate)])
+```
+:::
+
+## [S14]{.panel-tag} More switching risk isoforms
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_figS13_risk_examples.R
+```{r}
+files_table(script = file.path(F5, "figS13/build_figS13_risk_examples.R"), writes = file.path(F5, "figS13/FigS13_risk_isoform_examples.pdf"),
+            note = "The folder and file are named S13 from an earlier numbering; this is Fig. S14.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig5/figS13/build_figS13_risk_examples.R"
+#| code: !expr script_code(file.path(F5, "figS13/build_figS13_risk_examples.R"))
+```
+:::
+
+```{r}
+panel(file.path(F5, "figS13/FigS13_risk_isoform_examples.pdf"))
+```
+
+## Splicing QTLs and the direction of risk
+
+**Splicing QTLs.** For each switch, `rw63` and `rw65` ask whether the disorder's GWAS signal colocalises with a QTL for a splice junction that one isoform of the pair uses and the other does not (junctions from GENCODE v47 introns; sources: Réal et al. 2025, Wen et al. 2024, Goes et al. 2025, Lopes et al. 2022, Choudhury et al. 2024; hg19 lifted to hg38; PP4 ≥ 0.8 = strong).
+
+**Direction against differentiation.** Isoform–disorder pairs with a signed association and ≥ 5 percentage points between projection neurons (mean of deep- and upper-layer PNs) and progenitors (mean of aRG, oRG, IPs). Risk works against the change when it lowers an isoform that neurons gain, or raises one that neurons lose; the count is compared with 50% (two-sided binomial test).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rw65_example_evidence_scan.R
+```{r}
+files_table(script = file.path(RWS, "rw65_example_evidence_scan.R"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw65_example_evidence_scan.R"
+#| code: !expr script_code(file.path(RWS, "rw65_example_evidence_scan.R"))
+```
+:::
+
+```{r}
+#| echo: true
+#| code-fold: true
+#| code-summary: "Code · does risk push against the progenitor-to-neuron change?"
+dd <- s9[risk_direction %in% c("risk raises", "risk lowers")]
+dd[, pn_minus_prog := rowMeans(cbind(usage_pct_DL_PN, usage_pct_UL_PN), na.rm = TRUE) - rowMeans(cbind(usage_pct_aRG, usage_pct_oRG, usage_pct_IP), na.rm = TRUE)]
+dd <- dd[abs(pn_minus_prog) >= 5]
+dd[, against := (risk_direction == "risk lowers" & pn_minus_prog > 0) | (risk_direction == "risk raises" & pn_minus_prog < 0)]
+bt <- binom.test(sum(dd$against), nrow(dd), 0.5)
+show_table(data.frame(`Signed pairs (≥ 5 pp)` = nrow(dd), `Risk against the change` = sum(dd$against), `Binomial P (two-sided)` = sprintf("%.2f", bt$p.value), check.names = FALSE))
+```
+
+```{r}
+#| echo: true
+#| code-fold: true
+#| code-summary: "Code · junction-QTL colocalisations for INO80E and CRELD2 (Réal et al. 2025)"
+jx <- as.data.table(readxl::read_excel(fp("data/iso_risk/Splicing_Isoform_Database_16-3-26.xlsx"), "Real2025_T4_junctionCOLOC", guess_max = 1e5))
+jx <- unique(jx[gene_name %in% c("INO80E", "CRELD2")], by = c("Disease", "gene_name", "Junctions"))
+jx[, `Used by` := fifelse(Junctions == "chr16_30001040_30005220", "INO80E-201 (skips the 117-nt exon)",
+                  fifelse(Junctions == "chr16_30001530_30005220", "INO80E-207 (keeps the 117-nt exon)",
+                  fifelse(gene_name == "INO80E", "neither INO80E-201 nor -207", "CRELD2-203 (not CRELD2-201)")))]
+show_table(jx[, .(Disorder = Disease, Gene = gene_name, `Junction (hg38)` = Junctions, PP4 = round(PPH4, 3), `Used by`)])
+```

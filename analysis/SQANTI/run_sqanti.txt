@@ -1,0 +1,10 @@
+conda activate SQANTI3.env
+
+GTF="data/ref_files/gencode.v47.annotation.gtf"
+genome="data/ref_files/hg38.analysisSet.fa"
+
+#filter gtf file to remove . strands 
+awk '$7 == "+" || $7 == "-"' for_sqanti.gtf > remove_unknownstrand.gtf
+
+#run SQANTI
+python3 path/to/SQANTI3-5.2.1/sqanti3_qc.py remove_unknownstrand.gtf ${GTF} ${genome}

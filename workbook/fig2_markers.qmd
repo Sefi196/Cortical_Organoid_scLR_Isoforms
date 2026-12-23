@@ -1,0 +1,120 @@
+---
+title: "Figure 2 · Cell-type markers at the gene and isoform levels"
+subtitle: "Fig. 2E · Fig. S6"
+---
+
+```{r}
+source("R/_common.R")
+F2 <- "analysis/figures/fig2/fig2_broad_v2"
+pe <- read_out(file.path(F2, "f2b_panelE_numbers.csv"))
+```
+
+::: {.lead-in}
+Markers of each of the nine broad cell types were found separately at the gene level and at the isoform level. In each cell type, `r sprintf("%.0f–%.0f%%", min(pe$pct_isoform_only), max(pe$pct_isoform_only))` of the marker genes were found only through one of their isoforms: the gene itself was not a marker.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the merged object `output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs` ([Data processing](proc_final_objects.qmd)) and the broad cell types in `code/broad_celltype_groups.R`.
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_01_markers_and_pseudobulk.R` | gene and isoform markers; pseudobulks for the next page |
+| 2 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_03_panels_EF.R` | Fig. 2E (and 2F, after the next page's tests) |
+| 3 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_10_iso_only_marker_features.R` | structure of isoform-only markers |
+| 4 | `Rscript analysis/figures/fig2/fig2_broad_v2/f2b_11_figS6.R` | Fig. S6 |
+:::
+
+## [2E]{.panel-tag} Marker genes found at each level
+
+For each broad cell type, the marker genes found at the gene level only, at both levels, or only through an isoform. Seurat `FindAllMarkers` (Wilcoxon, positive markers, at most 500 cells per cell type, adjusted P < 0.05), restricted to genes quantified at both levels.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_01_markers_and_pseudobulk.R (markers; loads the object once)
+```{r}
+files_table(
+  script = file.path(F2, "f2b_01_markers_and_pseudobulk.R"),
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = "Data processing", "code/broad_celltype_groups.R" = ""),
+  writes = c(file.path(F2, "f2b_gene_markers.csv"), file.path(F2, "f2b_iso_markers.csv"), file.path(F2, "f2b_marker_gene_universe.csv")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_01_markers_and_pseudobulk.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_01_markers_and_pseudobulk.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_03_panels_EF.R (Fig. 2E and 2F)
+```{r}
+files_table(
+  script = file.path(F2, "f2b_03_panels_EF.R"),
+  reads = c("analysis/figures/fig2/fig2_broad_v2/f2b_gene_markers.csv" = "f2b_01", "analysis/figures/fig2/fig2_broad_v2/f2b_iso_markers.csv" = "f2b_01",
+            "output/DE_broad_v2_no_mt/<comparison>/RNA_full_results.csv" = "f2b_02_deseq2.R (next page; also iso_full_results.csv)",
+            "output/DTU/DTUrtle_broad_v2_no_mt/<comparison>/dtu_table_<comparison>.csv" = "dturtle_job_broad_v2.R (next page)"),
+  writes = c(file.path(F2, "Fig2E_broad_v2.pdf"), file.path(F2, "f2b_panelE_numbers.csv"), file.path(F2, "Fig2F_broad_v2.pdf"), file.path(F2, "f2b_layers_by_contrast.csv")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_03_panels_EF.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_03_panels_EF.R")
+```
+:::
+
+```{r}
+panel(file.path(F2, "Fig2E_broad_v2.pdf"), width = 60)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · marker genes by level
+```{r}
+show_table(pe[, .(`Broad cell type` = label, `Marker genes` = total, `Gene only` = `Gene only`, Both, `Isoform only`,
+                  `% gene only` = pct_gene_only, `% both` = pct_both, `% isoform only` = pct_isoform_only)])
+table_path(file.path(F2, "f2b_panelE_numbers.csv"))
+```
+:::
+
+## [S6]{.panel-tag} What the isoform-only markers are
+
+The isoforms that make a gene an isoform-only marker: how often they are the gene's canonical isoform, novel, or of another biotype, and how much of the gene's expression they carry.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · f2b_10_iso_only_marker_features.R and f2b_11_figS6.R
+```{r}
+files_table(
+  script = file.path(F2, "f2b_11_figS6.R"),
+  run = "Rscript analysis/figures/fig2/fig2_broad_v2/f2b_10_iso_only_marker_features.R\nRscript analysis/figures/fig2/fig2_broad_v2/f2b_11_figS6.R",
+  reads = c("analysis/figures/fig2/fig2_broad_v2/f2b_iso_markers.csv" = "f2b_01"),
+  writes = c(file.path(F2, "f2b_iso_only_marker_calls.csv"), file.path(F2, "f2b_iso_only_marker_features.csv"), file.path(F2, "FigS6_isoform_only_markers_broad_v2.pdf")))
+```
+::: {.panel-tabset}
+### f2b_10
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_10_iso_only_marker_features.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_10_iso_only_marker_features.R")
+```
+### f2b_11
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig2/fig2_broad_v2/f2b_11_figS6.R"
+#| code: !expr script_code("analysis/figures/fig2/fig2_broad_v2/f2b_11_figS6.R")
+```
+:::
+:::
+
+```{r}
+panel(file.path(F2, "FigS6_isoform_only_markers_broad_v2.pdf"))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · features of isoform-only markers
+```{r}
+show_table(read_out(file.path(F2, "f2b_iso_only_marker_features.csv")))
+table_path(file.path(F2, "f2b_iso_only_marker_features.csv"))
+```
+:::

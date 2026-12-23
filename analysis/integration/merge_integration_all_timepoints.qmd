@@ -1,0 +1,304 @@
+---
+title: "Merge stage Seurat objects and save (RNA + iso counts)"
+format:
+  html:
+    toc: true
+    toc-location: right
+    code-fold: show
+execute:
+  eval: false
+  echo: true
+  warning: false
+  message: true
+  freeze: false
+params:
+  # Which stage objects I want to merge
+  stages:
+    - "one_month"
+    - "three_month"
+    - "six_month"
+  sample:
+    - "one_month.with_meta"
+    - "three_month.with_meta"
+    - "six_month.with_meta_upadted_subclsutering"
+  # Input qs template (one per stage)
+  
+  harm_iso_seurat_qs: "output/seurat_objects/{stage}/harm_iso_{sample}.qs"
+
+  # Output folder + filename (saved under seurat_objects)
+  out_dir: "output/seurat_objects/merged_all_stages"
+  out_qs: "merged_rna_iso_all_stages_updated_subclusters.qs"
+  timepoint_col: "time_point"
+---
+
+## Overview
+
+In this notebook, I:
+
+1)  load one `.qs` Seurat object per stage,\
+
+2)  merge all stages into a single object,\
+
+3)  keep only the **RNA** and **iso** assays (and ensure their **counts** are present), and\
+
+4)  
+
+    ## save the merged object back into my `output/seurat_objects/...` folder as a `.qs`.
+
+```{r}
+#| label: setup
+suppressPackageStartupMessages({
+  library(Seurat)
+  library(qs)
+  library(dplyr)
+  library(tibble)
+  library(here)
+})
+
+set.seed(2025)
+
+stages <- params$stages
+qs_template <- params$harm_iso_seurat_qs
+
+out_dir <- here(params$out_dir)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+out_qs_path <- file.path(out_dir, params$out_qs)
+
+timepoint_col <- params$timepoint_col
+```
+
+## 1) Load each stage object
+
+```{r}
+#| label: load-stage-objects
+objs <- list()
+
+for (i in seq_along(stages)) {
+  stg <- params$stages[[i]]
+  smp <- params$sample[[i]]
+  
+  qs_path <- qs_template %>%
+    gsub("\\{stage\\}",  stg, .) %>%
+    gsub("\\{sample\\}", smp, .) %>%
+    here()
+  
+  message("Loading: ", qs_path)
+  stopifnot(file.exists(qs_path))
+  
+  obj_i       <- qs::qread(qs_path)
+  objs[[stg]] <- obj_i
+}
+```
+
+## 2) Merge into one object
+
+```{r}
+#| label: merge-objects
+# I merge without reintegration; I'm just building a combined container for downstream work.
+# I add cell IDs so I never collide barcodes across stages.
+
+obj_merged <- merge(
+  x = objs[[1]],
+  y = objs[-1],
+  add.cell.ids = names(objs)
+)
+
+message("Merged cells: ", ncol(obj_merged))
+message("Assays present: ", paste(names(obj_merged@assays), collapse = ", "))
+```
+
+## 3) Save merged object
+
+```{r}
+#| label: save-merged
+# I save as a .qs so it's fast to load later.
+qs::qsave(obj_merged, out_qs_path)
+message("Saved merged object: ", out_qs_path)
+
+obj_merged
+```
+
+```{r}
+#| label: setup-and-load
+# I load the merged all-stages object and do a quick provenance check.
+merged_qs_path <- here(
+  "output", "seurat_objects", "merged_all_stages",
+  "merged_rna_iso_all_stages.qs"
+)
+stopifnot(file.exists(merged_qs_path))
+
+merged_seurat <- qs::qread(merged_qs_path)
+
+# I record provenance for reproducibility
+info <- file.info(merged_qs_path)
+knitr::kable(
+  data.frame(
+    file    = basename(merged_qs_path),
+    mtime   = info$mtime,
+    size_mb = round(info$size / 1024^2, 2)
+  ),
+  caption = "Input merged object used for QC + Harmony"
+)
+
+# I sanity-check that expected metadata exists
+stopifnot("time_point" %in% colnames(merged_seurat@meta.data))
+stopifnot("sample" %in% colnames(merged_seurat@meta.data))  # if needed, I can switch this to orig.ident
+
+# I sanity-check that RNA + iso assays are present
+stopifnot(all(c("RNA", "iso") %in% names(merged_seurat@assays)))
+
+merged_seurat
+```
+
+```{r}
+#| label: qc-vlnplots
+# I plot standard QC metrics grouped by time_point and sample.
+
+p_qc_time <- VlnPlot(
+  merged_seurat,
+  features = c("nFeature_RNA", "nCount_RNA", "percent.mt"),
+  ncol = 3,
+  group.by = "time_point",
+  pt.size = 0
+) + plot_annotation(title = "QC metrics grouped by time_point")
+
+p_qc_sample <- VlnPlot(
+  merged_seurat,
+  features = c("nFeature_RNA", "nCount_RNA", "percent.mt"),
+  ncol = 3,
+  group.by = "sample",
+  pt.size = 0
+) + plot_annotation(title = "QC metrics grouped by sample")
+
+p_qc_time / p_qc_sample
+
+```
+
+## Merge and integration plots
+
+```{r}
+#| label: merged-umap-qc-plots
+# I plot UMAP-level QC features and basic groupings.
+# If my object doesn't have a "umap" reduction yet, I compute a quick one from PCA.
+
+DefaultAssay(merged_seurat) <- "RNA"
+merged_seurat[["RNA"]] <- JoinLayers(merged_seurat[["RNA"]])
+
+if (!("pca" %in% Reductions(merged_seurat))) {
+  merged_seurat <- FindVariableFeatures(merged_seurat, nfeatures = 2000)
+  merged_seurat <- ScaleData(merged_seurat, verbose = FALSE)
+  merged_seurat <- RunPCA(merged_seurat, npcs = 50, verbose = FALSE)
+}
+
+if (!("umap" %in% Reductions(merged_seurat))) {
+  merged_seurat <- RunUMAP(merged_seurat, dims = 1:20, reduction = "pca", reduction.name = "umap")
+}
+
+p1 <- FeaturePlot(merged_seurat, reduction = "umap", features = "nCount_RNA")
+p2 <- FeaturePlot(merged_seurat, reduction = "umap", features = "nFeature_RNA")
+
+#  I compute clsutering for visualisation
+if (!("seurat_clusters" %in% colnames(merged_seurat@meta.data))) {
+  merged_seurat <- FindNeighbors(merged_seurat, dims = 1:20, reduction = "pca")
+  merged_seurat <- FindClusters(merged_seurat, resolution = 0.5)
+}
+
+p3 <- DimPlot(merged_seurat, reduction = "umap", group.by = "seurat_clusters", label = TRUE)
+p4 <- DimPlot(merged_seurat, reduction = "umap", group.by = "sample")
+p5 <- DimPlot(merged_seurat, reduction = "umap", group.by = "time_point")
+
+gridExtra::grid.arrange(p1, p2, p3, p4, p5, ncol = 2)
+
+```
+
+```{r}
+#| label: harmony-integration
+# I run Harmony integration on the merged object using sample as the batch variable.
+# I store the integrated embedding as "integrated.harm".
+
+# I make sure my assays are v5-safe to access
+merged_seurat[["RNA"]] <- JoinLayers(merged_seurat[["RNA"]])
+
+# I prepare the object for integration if PCA isn't already present
+DefaultAssay(merged_seurat) <- "RNA"
+
+if (!("pca" %in% Reductions(merged_seurat))) {
+  merged_seurat <- FindVariableFeatures(merged_seurat, nfeatures = 2000)
+  merged_seurat <- ScaleData(merged_seurat, verbose = FALSE)
+  merged_seurat <- RunPCA(merged_seurat, npcs = 50, verbose = FALSE)
+}
+
+# I split the RNA assay by sample (required by IntegrateLayers workflow)
+stopifnot("sample" %in% colnames(merged_seurat@meta.data))
+merged_seurat[["RNA"]] <- split(merged_seurat[["RNA"]], f = merged_seurat$sample)
+
+set.seed(2025)
+
+obj <- IntegrateLayers(
+  object         = merged_seurat,
+  method         = HarmonyIntegration,
+  orig.reduction = "pca",
+  new.reduction  = "integrated.harm",
+  verbose        = FALSE
+)
+
+ElbowPlot(obj, ndims = 50)
+
+
+obj <- RunUMAP(
+  obj,
+  reduction = "integrated.harm",
+  dims = 1:20,
+  reduction.name = "umap.harm"
+)
+
+```
+
+```{r}
+#| label: harmony-umap
+# I run UMAP on the Harmony embedding, make a few standard plots, then save the object.
+DimPlot(
+  obj,
+  reduction = "umap.harm",
+  group.by = c("time_point", "sample"),
+  label = TRUE
+)
+
+DimPlot(
+  obj,
+  reduction = "umap.harm",
+  group.by = c("cluster_annotations_old"),
+  label = TRUE
+)
+
+FeaturePlot(
+  obj,
+  reduction = "umap.harm",
+  features = c("nCount_RNA", "nFeature_RNA")
+)
+```
+
+```{r}
+#| label: save
+# I save the Harmony-integrated object
+harm_qs_path <- here(
+  "output", "seurat_objects", "merged_all_stages",
+  "harm_merged_rna_iso_all_stages.qs"
+)
+
+qs::qsave(obj, harm_qs_path, preset = "fast")
+cat("Saved Harmony-integrated object to:", harm_qs_path, "\n")
+
+# I record provenance for the saved file
+info2 <- file.info(harm_qs_path)
+knitr::kable(
+  data.frame(
+    file    = basename(harm_qs_path),
+    mtime   = info2$mtime,
+    size_mb = round(info2$size / 1024^2, 2)
+  ),
+  caption = "Saved Harmony-integrated object"
+)
+
+```

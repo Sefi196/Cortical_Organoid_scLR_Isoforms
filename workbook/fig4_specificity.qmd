@@ -1,0 +1,215 @@
+---
+title: "Figure 4 · Relative specificity of isoforms"
+subtitle: "Fig. 4A–C · Table S5"
+---
+
+```{r}
+source("R/_common.R")
+F4 <- "analysis/figures/fig4/updated"; BR <- file.path(F4, "bridge")
+ad <- read_out("output/uzquiano_label_transfer_no_mt_iso/advantage_df_no_mt_iso_renormalized.csv")
+ad[, group := fifelse(specificity_advantage >= 0.2, "Increased specificity", fifelse(specificity_advantage <= -0.2, "Reduced specificity", "Follows gene"))]
+lab_group <- function(x) { x <- gsub("\n", " ", x); x[x == "Constitutive (left tail)"] <- "Reduced specificity"
+  x[x == "Lineage-specific (right tail)"] <- "Increased specificity"; x[x == "Tracks gene"] <- "Follows gene"; x }
+```
+
+::: {.lead-in}
+Are isoforms more, or less, restricted on the developmental tree than their genes? Specificity was measured with τ across the seven URD segments, and each isoform's τ was compared with its gene's (relative specificity = isoform τ − gene τ). Of the `r fmt(nrow(ad))` robustly detected isoforms, `r fmt(ad[group == "Increased specificity", .N])` (`r sprintf("%.0f%%", 100 * ad[, mean(group == "Increased specificity")])`) are more specific than their gene and `r fmt(ad[group == "Reduced specificity", .N])` (`r sprintf("%.0f%%", 100 * ad[, mean(group == "Reduced specificity")])`) less specific.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the isoform expression per URD segment and the robustly detected isoforms ([Cells on the reference tree](fig3_tree.qmd)).
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript analysis/isoform_atlas/uzquiano/rebuild_specificity_atlas_no_mt_iso.R` | τ, gene τ, relative specificity |
+| 2 | `Rscript analysis/figures/fig4/updated/build_fig4A_clean_labels.R` | Fig. 4A |
+| 3 | `Rscript analysis/figures/fig4/updated/build_panelBC_recolored.R` | Fig. 4B |
+| 4 | `Rscript analysis/figures/fig4/updated/tail_GO/tg01_tail_GO_panel.R` | Fig. 4C |
+| 5 | `Rscript analysis/figures/fig4/updated/bridge/br02_two_axes_and_gene_classes.R`, then `tail_GO/build_tableS5_relative_specificity.R` | Table S5 |
+| 6 | `bridge/br01_divergent_sisters_specificity.R`, `bridge/br06_stage_vs_lineage_specificity.R` | follow-up tests |
+
+Figure 4 was laid out by hand from the panel PDFs.
+:::
+
+## [4A]{.panel-tag} Relative specificity
+
+τ = Σᵢ (1 − xᵢ / max x) / (n − 1), with xᵢ the mean log-normalised expression in segment i (n = 7): 0 for even expression, 1 for one segment only. Gene τ uses the sum of the segment means of all the gene's isoforms. Isoforms at ≥ 0.2 are increased specificity, at ≤ −0.2 reduced specificity, the rest follow their gene.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rebuild_specificity_atlas_no_mt_iso.R (τ) and build_fig4A_clean_labels.R
+```{r}
+files_table(script = file.path(F4, "build_fig4A_clean_labels.R"),
+            run = "Rscript analysis/isoform_atlas/uzquiano/rebuild_specificity_atlas_no_mt_iso.R\nRscript analysis/figures/fig4/updated/build_fig4A_clean_labels.R",
+            writes = c("output/uzquiano_label_transfer_no_mt_iso/advantage_df_no_mt_iso_renormalized.csv", file.path(F4, "fig4_panelA_clean_labels.pdf")),
+            note = "The τ code is shown on the [reference tree page](fig3_tree.qmd).")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/build_fig4A_clean_labels.R"
+#| code: !expr script_code(file.path(F4, "build_fig4A_clean_labels.R"))
+```
+:::
+
+```{r}
+panel(file.path(F4, "fig4_panelA_clean_labels.pdf"), width = 50)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · the three groups
+```{r}
+show_table(ad[, .(Isoforms = .N, `Median isoform τ` = round(median(lineage_tau), 2), `Median gene τ` = round(median(gene_lineage_tau), 2)), by = .(Group = group)
+              ][, `%` := round(100 * Isoforms / sum(Isoforms), 1)][, Isoforms := fmt(Isoforms)][])
+table_path("output/uzquiano_label_transfer_no_mt_iso/advantage_df_no_mt_iso_renormalized.csv")
+```
+:::
+
+## [4B]{.panel-tag} Canonical status and biotype
+
+The share of each group that is the gene's Ensembl canonical isoform, and the biotypes in each group. In the code and its outputs the groups are called "Lineage-specific (right tail)", "Tracks gene" and "Constitutive (left tail)".
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_panelBC_recolored.R
+```{r}
+files_table(script = file.path(F4, "build_panelBC_recolored.R"),
+            writes = c(file.path(F4, "fig4_panels_BC_recolored.pdf"), file.path(F4, "fig4_canonical_status_by_group.csv"), file.path(F4, "fig4_biotype_by_group.csv")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/build_panelBC_recolored.R"
+#| code: !expr script_code(file.path(F4, "build_panelBC_recolored.R"))
+```
+:::
+
+```{r}
+panel(file.path(F4, "fig4_panels_BC_recolored.pdf"), width = 50)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · % non-canonical and % of each biotype
+```{r}
+cn <- read_out(file.path(F4, "fig4_canonical_status_by_group.csv"))[, specificity_group := lab_group(specificity_group)]
+bt <- read_out(file.path(F4, "fig4_biotype_by_group.csv"))[, specificity_group := lab_group(specificity_group)]
+x <- rbind(cn[canonical_group == "Non-canonical", .(Group = specificity_group, Measure = "Non-canonical", pct)],
+           bt[, .(Group = specificity_group, Measure = biotype_group, pct)])[, pct := round(pct, 1)]
+show_table(dcast(x, Measure ~ Group, value.var = "pct", fill = 0), max_static = 20)
+```
+:::
+
+## [4C]{.panel-tag} Gene Ontology · [Table S5]{.panel-tag}
+
+The genes of each group were tested with clusterProfiler `enrichGO` (BP, MF, CC; BH FDR < 0.05) against the genes of all robustly detected isoforms. Gene classes (Table S5B) were tested with Mantel–Haenszel odds ratios stratified by isoforms per gene and expression quintile.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · tg01_tail_GO_panel.R (GO, Fig. 4C)
+```{r}
+files_table(script = file.path(F4, "tail_GO/tg01_tail_GO_panel.R"),
+            writes = c(file.path(F4, "tail_GO/fig4_panelC_GO.pdf"), file.path(F4, "tail_GO/tg01_tail_GO_all_terms.csv")))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/tail_GO/tg01_tail_GO_panel.R"
+#| code: !expr script_code(file.path(F4, "tail_GO/tg01_tail_GO_panel.R"))
+```
+:::
+
+```{r}
+panel(file.path(F4, "tail_GO/fig4_panelC_GO.pdf"), width = 50)
+```
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · br02_two_axes_and_gene_classes.R and build_tableS5_relative_specificity.R (Table S5)
+```{r}
+files_table(script = file.path(F4, "tail_GO/build_tableS5_relative_specificity.R"),
+            run = "Rscript analysis/figures/fig4/updated/bridge/br02_two_axes_and_gene_classes.R\nRscript analysis/figures/fig4/updated/tail_GO/build_tableS5_relative_specificity.R",
+            writes = c(file.path(F4, "tail_GO/tableS5/A_GO_enrichment.csv"), file.path(F4, "tail_GO/tableS5/B_gene_classes.csv")))
+```
+::: {.panel-tabset}
+### br02
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/bridge/br02_two_axes_and_gene_classes.R"
+#| code: !expr script_code(file.path(BR, "br02_two_axes_and_gene_classes.R"))
+```
+### Table S5
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/tail_GO/build_tableS5_relative_specificity.R"
+#| code: !expr script_code(file.path(F4, "tail_GO/build_tableS5_relative_specificity.R"))
+```
+:::
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · GO terms in Fig. 4C; gene classes (Table S5B)
+```{r}
+go <- read_out(file.path(F4, "tail_GO/tableS5/A_GO_enrichment.csv"))
+show_table(go[shown_in_Fig4C == TRUE, .(Group = isoform_group, Ontology = ontology, Term = term, Genes = genes_in_term,
+                                        `Fold enrichment` = round(fold_enrichment, 2), FDR = fmt_p(fdr_bh))])
+gcl <- read_out(file.path(F4, "tail_GO/tableS5/B_gene_classes.csv"))
+show_table(gcl[, .(`Gene set` = gene_set, Class = gene_class, Genes = genes_in_set_and_class, `% of set` = pct_of_set_in_class,
+                   `% of other genes` = pct_of_other_genes_in_class, `Odds ratio (adjusted)` = odds_ratio_adjusted, FDR = fmt_p(fdr_bh))])
+table_path(file.path(F4, "tail_GO/tableS5/A_GO_enrichment.csv"))
+```
+:::
+
+## Lineages or stages? Divergent sisters and relative specificity
+
+Two follow-up tests. Does the added specificity separate the lineages, or only progenitor stages from tips? Relative specificity was recomputed over the four tips only. Are the isoforms that diverge from a sister (Fig. 3E) the ones that are more specific than their gene? Both use logistic regression adjusted for isoforms per gene, expression and detection.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · br01_divergent_sisters_specificity.R and br06_stage_vs_lineage_specificity.R
+```{r}
+files_table(script = file.path(BR, "br06_stage_vs_lineage_specificity.R"),
+            run = "Rscript analysis/figures/fig4/updated/bridge/br01_divergent_sisters_specificity.R\nRscript analysis/figures/fig4/updated/bridge/br06_stage_vs_lineage_specificity.R",
+            writes = c(file.path(BR, "br01_sister_class_by_tail.csv"), file.path(BR, "br06_stage_vs_lineage_specificity.csv")))
+```
+::: {.panel-tabset}
+### br01
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/bridge/br01_divergent_sisters_specificity.R"
+#| code: !expr script_code(file.path(BR, "br01_divergent_sisters_specificity.R"))
+```
+### br06
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig4/updated/bridge/br06_stage_vs_lineage_specificity.R"
+#| code: !expr script_code(file.path(BR, "br06_stage_vs_lineage_specificity.R"))
+```
+:::
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · divergent sisters among the groups
+```{r}
+b1 <- read_out(file.path(BR, "br01_sister_class_by_tail.csv"))
+show_table(b1[, .(`Sister class` = sister_class, Isoforms = fmt(n), `% increased specificity` = round(pct_right, 1), `Share of the increased group (%)` = round(share_of_right_tail, 1))])
+```
+Divergent against all other isoforms: adjusted odds ratio `r sprintf("%.1f (95%% CI %.1f–%.1f)", b1$adj_OR_divergent_vs_all_other[1], b1$adj_OR_lo[1], b1$adj_OR_hi[1])`.
+:::
+
+The same test over the four tips only:
+
+```{r}
+#| echo: true
+#| code-fold: true
+#| code-summary: "Code · increased specificity over the four tips"
+b6 <- read_out(file.path(BR, "br06_stage_vs_lineage_specificity.csv"))
+p49 <- read_out("output/uzquiano_label_transfer_no_mt_iso/tradseq_4lineage_all_isoforms/association_npoints6_reanalysis/exploration/sister_isoforms/49a_pair_structure_all_pairs.csv")
+div <- unique(c(p49[divergent == TRUE, t1], p49[divergent == TRUE, t2]))
+d <- merge(ad[, .(transcript_id, n_isoforms_in_gene, mean_expression, pct_detecting)], b6[, .(transcript_id, group, rel_tip)], by = "transcript_id")
+d[, `:=`(divergent = transcript_id %in% div, tip_increased = rel_tip >= 0.2)]
+fit <- glm(tip_increased ~ divergent + log(n_isoforms_in_gene) + log1p(mean_expression) + pct_detecting, family = binomial, data = d)
+or <- exp(c(coef(fit)["divergentTRUE"], confint.default(fit)["divergentTRUE", ]))
+show_table(data.frame(Measure = c("Increased-specificity isoforms still ≥ 0.2 over the four tips", "Divergent vs all other isoforms, increased over the four tips (adjusted OR)"),
+  Value = c(d[group == "Increased", sprintf("%s of %s (%.1f%%)", fmt(sum(tip_increased)), fmt(.N), 100 * mean(tip_increased))],
+            sprintf("%.1f (95%% CI %.1f–%.1f)", or[1], or[2], or[3]))))
+```

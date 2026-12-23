@@ -1,0 +1,224 @@
+---
+title: "Gene markers three month"
+format: html
+editor: visual
+execute:
+  eval: true
+
+params:
+  recompute_markers: false
+---
+
+```{r, echo=TRUE}
+library(here)
+library(qs)
+library(Seurat)
+library(patchwork)
+library(knitr)
+library(stringr)
+library(grid)
+library(patchwork)
+library(gridExtra)
+library(dplyr)
+
+#setseed
+set.seed(2025)
+
+# ---- setup ----
+stage   <- "three_month"
+
+#processing samples
+cat("Using Integrated sample at time point:", paste(stage, collapse = ", "), "\n")
+
+# ---- input: harmony objects results ----
+qs_paths <- here("output", "seurat_objects", stage, paste0("harm_", stage, ".qs"))
+stopifnot(file.exists(qs_paths))
+
+# ---- output: merged seurat object ----
+out_dir <- here("output", "first_pass_gene_markers", stage)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+```
+
+## Read in the file
+
+```{r readin files, echo=TRUE, message=TRUE, warning=FALSE}
+# always load (ensures merged_seurat exists in both branches)
+obj <- qread(qs_paths)
+```
+
+## Fisrt pass look at markers
+
+```{r FindAllMarkers_Harmony, echo=TRUE, message=TRUE, warning=FALSE}
+markers_sig_csv <- file.path(out_dir, paste0("markers_sig_", stage, ".csv"))
+
+if (isTRUE(params$recompute_markers) || !file.exists(markers_sig_csv)) {
+
+  cat("Computing markers...\n")
+  obj <- JoinLayers(obj)
+
+  markers <- FindAllMarkers(
+    object = obj,
+    assay = "RNA",
+    only.pos = TRUE,
+    min.pct = 0.25,
+    logfc.threshold = 0.25
+  )
+
+  markers_sig <- markers %>%
+    dplyr::filter(p_val_adj < 0.05) %>%
+    dplyr::arrange(cluster, desc(avg_log2FC), p_val_adj)
+
+  write.csv(markers_sig, markers_sig_csv, row.names = FALSE)
+  cat("Saved markers to:\n", markers_sig_csv, "\n")
+
+} else {
+  cat("Markers not recomputed. Loading existing:\n", markers_sig_csv, "\n")
+  markers_sig <- read.csv(markers_sig_csv)
+}
+
+head(markers_sig)
+
+```
+
+#Plot top gene in each group
+
+```{r}
+top_genes <- markers_sig %>%
+  dplyr::group_by(cluster) %>%
+  dplyr::slice_max(order_by = avg_log2FC, n = 1, with_ties = FALSE) %>%
+  dplyr::ungroup() %>%
+  dplyr::pull(gene)
+
+top_genes
+
+DimPlot(obj, label = T, group.by = "seurat_clusters", reduction = "umap.harm")
+```
+
+```{r, fig.width=12, fig.height=14}
+FeaturePlot(
+  obj,
+  features = top_genes, reduction = "umap.harm",
+  ncol = 4
+)
+```
+
+```{r, echo=TRUE, message=TRUE, warning=FALSE}
+
+markers_sig_csv <- file.path(out_dir, paste0("markers_sig_", stage, ".csv"))
+stopifnot(file.exists(markers_sig_csv))
+
+info_csv <- file.info(markers_sig_csv)
+
+knitr::kable(
+  data.frame(
+    file    = basename(markers_sig_csv),
+    mtime   = info_csv$mtime,
+    size_mb = round(info_csv$size / 1024^2, 2)
+  ),
+  caption = "Significant marker genes (cached CSV)"
+)
+
+```
+
+## Second pass clustering and markers
+
+Based on annotations from MJ need to subcluster 9. will add a new metadata col called "seurat_clusters_subclustered".
+
+```{r}
+# always load (ensures merged_seurat exists in both branches)
+obj <- qread(qs_paths)
+obj
+
+Idents(obj) <- "seurat_clusters"
+
+obj <- FindSubCluster(obj, cluster = 9, graph.name = "RNA_snn",
+                      subcluster.name = "sub9", resolution = 0.3, algorithm = 1)
+
+# helper: ensure exactly ONE "<parent>_" prefix
+one_prefix <- function(parent, x) {
+  x <- as.character(x)
+  core <- gsub(paste0("^(?:", parent, "_)+"), "", x, perl = TRUE)  # remove repeated parent_
+  paste0(parent, "_", core)
+}
+
+obj$seurat_clusters_subclustered <- as.character(obj$seurat_clusters)
+
+cells9 <- WhichCells(obj, expression = seurat_clusters == 9)
+obj$seurat_clusters_subclustered[cells9] <- one_prefix("9", obj$sub9[cells9])
+
+obj$seurat_clusters_subclustered <- factor(obj$seurat_clusters_subclustered)
+
+
+DimPlot(obj, label = TRUE, group.by = "seurat_clusters_subclustered", reduction = "umap.harm") | DimPlot(obj, label = TRUE, group.by = "seurat_clusters", reduction = "umap.harm")
+```
+
+## Second pass markers
+
+```{r second_pass_FindAllMarkers_Harmony, echo=TRUE, message=TRUE, warning=FALSE}
+markers_sig_csv <- file.path(out_dir, paste0("second_pass_markers_sig_", stage, ".csv"))
+
+Idents(obj) <- "seurat_clusters_subclustered"
+
+if (isTRUE(params$recompute_markers) || !file.exists(markers_sig_csv)) {
+
+  cat("Computing markers...\n")
+  obj <- JoinLayers(obj)
+
+  markers <- FindAllMarkers(
+    object = obj,
+    assay = "RNA",
+    only.pos = TRUE,
+    min.pct = 0.25,
+    logfc.threshold = 0.25
+  )
+
+  markers_sig <- markers %>%
+    dplyr::filter(p_val_adj < 0.05) %>%
+    dplyr::arrange(cluster, desc(avg_log2FC), p_val_adj)
+
+  write.csv(markers_sig, markers_sig_csv, row.names = FALSE)
+  cat("Saved markers to:\n", markers_sig_csv, "\n")
+
+} else {
+  cat("Markers not recomputed. Loading existing:\n", markers_sig_csv, "\n")
+  markers_sig <- read.csv(markers_sig_csv)
+}
+
+head(markers_sig)
+
+```
+
+#Plot top gene in each group
+
+```{r}
+top_genes <- markers_sig %>%
+  dplyr::group_by(cluster) %>%
+  dplyr::slice_max(order_by = avg_log2FC, n = 1, with_ties = FALSE) %>%
+  dplyr::ungroup() %>%
+  dplyr::pull(gene)
+
+top_genes
+
+DimPlot(obj, label = T, group.by = "seurat_clusters_subclustered", reduction = "umap.harm")
+```
+
+```{r, fig.width=12, fig.height=14}
+FeaturePlot(
+  obj,
+  features = top_genes, reduction = "umap.harm",
+  ncol = 4
+)
+```
+
+```{r save files, echo=TRUE, message=TRUE, warning=FALSE, eval=FALSE}
+
+harm_qs_path <- here("output", "seurat_objects", stage, paste0("harm_", stage, ".qs"))
+harm_rds_path <- here("output", "seurat_objects", stage,  paste0("harm_", stage, ".rds"))
+                     
+qs::qsave(obj, file = harm_qs_path, preset = "fast")
+message("Saved QS:  ", harm_qs_path)
+
+saveRDS(obj, file = harm_rds_path) # need rds files for Maria
+message("Saved RDS: ", harm_rds_path)
+
+```

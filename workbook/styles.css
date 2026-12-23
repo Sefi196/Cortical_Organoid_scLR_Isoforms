@@ -1,0 +1,35 @@
+/* Workbook styling: quiet pages, panels as the eye-catcher, details folded away */
+body { font-size: 1.02rem; }
+h2 { margin-top: 2.4rem; padding-bottom: .3rem; border-bottom: 1px solid #e9ecef; font-weight: 600; }
+h2 .panel-tag { color: #2780e3; font-weight: 700; margin-right: .35rem; }
+.lead-in { color: #495057; font-size: 1.05rem; margin-bottom: 1.6rem; }
+
+/* panels */
+.panel-out { margin: 1rem 0 1.2rem 0; padding: 14px; background: #fff; border: 1px solid #e9ecef; border-radius: 6px;
+             box-shadow: 0 1px 4px rgba(0,0,0,.05); }
+.panel-imgs { display: flex; gap: 1%; align-items: flex-start; justify-content: center; }
+.panel-out img { display: block; height: auto; }
+.panel-out figcaption { margin-top: 8px; font-size: .78rem; color: #868e96; }
+.panel-out figcaption code { color: #868e96; background: none; padding: 0; }
+
+/* collapsed sections */
+.callout { margin: .6rem 0; }
+.callout.callout-style-simple .callout-title-container, .callout .callout-header { font-weight: 600; }
+.callout-body-container pre.sourceCode, .callout-body-container div.sourceCode { max-height: 34rem; overflow-y: auto; }
+
+/* files table */
+.files-table { width: 100%; font-size: .86rem; margin: .2rem 0 1rem 0; border-collapse: collapse; }
+.files-table td { padding: 5px 8px; vertical-align: top; border-top: 1px solid #f1f3f5; }
+.files-table td:first-child { width: 4.5rem; color: #495057; font-weight: 600; white-space: nowrap; }
+.files-table code { white-space: pre-wrap; word-break: break-all; color: #343a40; background: #f8f9fa; }
+.files-table pre.run { margin: 0; padding: 6px 8px; background: #f8f9fa; border-radius: 4px; font-size: .82rem; white-space: pre-wrap; }
+.files-table .fp { margin-bottom: 2px; }
+.files-table .made-by { color: #868e96; font-size: .8rem; margin-left: .5rem; }
+.out-path { font-size: .78rem; color: #868e96; margin-top: -.4rem; }
+.out-path code { color: #868e96; background: none; }
+
+/* home page */
+.hero { padding: 1.4rem 1.6rem; margin-bottom: 1.6rem; border-radius: 8px; background: linear-gradient(120deg, #eef5fd 0%, #f6f9fc 100%);
+        border: 1px solid #e3edf9; }
+.hero p { margin: .3rem 0 0 0; color: #495057; }
+.cell-output-display { overflow-x: auto; }

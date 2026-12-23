@@ -1,0 +1,200 @@
+---
+title: "Figure 1 · Sequencing depth and detection"
+subtitle: "Fig. S1 · Tables S1A–B"
+---
+
+```{r}
+source("R/_common.R")
+t1 <- read_out("output/sups/Table_S1A_sample_QC_sequencing.csv")
+pc <- read_out("analysis/figures/figS1/s1_per_cell_metrics.csv")
+rpc <- read_out("output/qc/reads_per_cell/rpc_reads_per_cell.csv")
+```
+
+::: {.lead-in}
+`r fmt(t1[organoid != "All", sum(pass_reads)] / 1e6)` million long reads from eight organoids gave `r fmt(nrow(pc))` cells after quality control. A typical cell has `r fmt(round(median(rpc$est_reads), -2))` reads, `r fmt(median(pc$genes))` genes and `r fmt(median(pc$isoforms))` isoforms detected (medians).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Every script runs from the project folder. The starting points are the outputs of data processing (BLAZE barcode calling, FLAMES, per-organoid QC) and the merged Seurat object `output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs`.
+
+| | Command (from the project folder) | Makes |
+|---|---|---|
+| 1 | `Rscript code/build_supplementary_table1_sample_qc.R` | sample QC summary (BLAZE + QC) |
+| 2 | `Rscript analysis/figures/figS1/s1_01_per_cell_metrics.R` | genes, isoforms and UMIs per cell |
+| 3 | `Rscript analysis/qc/reads_per_cell/rpc01_reads_per_cell.R` | reads per cell |
+| 4 | `Rscript analysis/qc/reads_per_cell/rpc02_patowary_depth_compare.R` | reads per cell in Patowary et al. 2024 |
+| 5 | `Rscript code/build_table_S1_v2.R` | Table S1A |
+| 6 | `Rscript code/build_table_Sx_lr_depth_comparison.R` | Table S1B |
+| 7 | `cd analysis/figures/figS1 && Rscript s1_06_build_figS1_v5.R` | Fig. S1 |
+
+Two file names do not line up yet: step 1 writes to `output/supllimetary/`, while step 5 reads the file from `output/sups/`; and step 7 reads Table S1A under its earlier name, `output/sups/Table_S1_sample_QC_sequencing.csv` (same content). Both files are in place in the project folder.
+:::
+
+## [S1]{.panel-tag} Reads, genes and isoforms per organoid and cell type
+
+(A) Long reads per organoid. (B) Genes and (C) isoforms detected per cell in each organoid. (D) Genes and isoforms detected per cell in each of the 22 cell types.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · s1_06_build_figS1_v5.R
+```{r}
+files_table(
+  script = "analysis/figures/figS1/s1_06_build_figS1_v5.R",
+  run = "cd analysis/figures/figS1 && Rscript s1_06_build_figS1_v5.R",
+  reads = c("output/sups/Table_S1_sample_QC_sequencing.csv" = "build_table_S1_v2.R (earlier name of Table S1A)",
+            "analysis/figures/figS1/s1_per_cell_metrics.csv" = "s1_01_per_cell_metrics.R"),
+  writes = "analysis/figures/figS1/FigS1_sequencing_and_detection_v5.pdf", time = "~30 s",
+  note = "Run from its own folder (renv scans the project folder when R starts there).")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS1/s1_06_build_figS1_v5.R"
+#| code: !expr script_code("analysis/figures/figS1/s1_06_build_figS1_v5.R")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · s1_01_per_cell_metrics.R (genes and isoforms per cell)
+```{r}
+files_table(
+  script = "analysis/figures/figS1/s1_01_per_cell_metrics.R",
+  reads = c("output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs" = ""),
+  writes = "analysis/figures/figS1/s1_per_cell_metrics.csv", time = "a few minutes (loads the merged object)",
+  note = "Counted from the count matrices (counts > 0), not from the object's metadata. Mitochondrial isoforms are not in the isoform data.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/figS1/s1_01_per_cell_metrics.R"
+#| code: !expr script_code("analysis/figures/figS1/s1_01_per_cell_metrics.R")
+```
+:::
+
+```{r}
+panel("analysis/figures/figS1/FigS1_sequencing_and_detection_v5.pdf", width = 85)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · medians per organoid
+```{r}
+med <- pc[, .(Cells = .N, `Genes per cell` = median(genes), `Isoforms per cell` = median(isoforms),
+              `Novel isoforms per cell` = median(novel_isoforms)), by = .(Organoid = sub("^org_", "", sample))][order(Organoid)]
+show_table(med)
+table_path("analysis/figures/figS1/s1_per_cell_metrics.csv")
+```
+:::
+
+## [Table S1A]{.panel-tag} Sequencing and quality control per organoid
+
+Reads, barcode calling (BLAZE), cells removed by QC and doublet calling, and per-cell depth and detection for each organoid.
+
+::: {.callout-note collapse="true" icon="false"}
+## Table S1A
+```{r}
+show_table(t1, max_static = 20)
+table_path("output/sups/Table_S1A_sample_QC_sequencing.csv")
+```
+Column descriptions: `output/sups/Table_S1_README.txt`
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_table_S1_v2.R and its inputs
+```{r}
+files_table(
+  script = "code/build_table_S1_v2.R",
+  reads = c("output/sups/Supplementary_Table_1_sample_QC_sequencing_summary.csv" = "build_supplementary_table1_sample_qc.R",
+            "output/qc/reads_per_cell/rpc_reads_per_cell.csv" = "rpc01_reads_per_cell.R",
+            "analysis/figures/figS1/s1_per_cell_metrics.csv" = "s1_01_per_cell_metrics.R"),
+  writes = c("output/sups/Table_S1A_sample_QC_sequencing.csv", "output/sups/Table_S1_README.txt"), time = "seconds")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/build_table_S1_v2.R"
+#| code: !expr script_code("code/build_table_S1_v2.R")
+```
+```{r}
+files_table(
+  script = "code/build_supplementary_table1_sample_qc.R",
+  reads = c("data/blaze_outs/org_1A/summary.txt" = "BLAZE (one per organoid: org_1A … org_6C)",
+            "output/qc/org_1A/org_1A_qc_results.qs" = "per-organoid QC (one per organoid)"),
+  writes = "output/supllimetary/Supplementary_Table_1_sample_QC_sequencing_summary.csv", time = "seconds",
+  note = "The copy read by build_table_S1_v2.R is in output/sups/.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/build_supplementary_table1_sample_qc.R"
+#| code: !expr script_code("code/build_supplementary_table1_sample_qc.R")
+```
+```{r}
+files_table(
+  script = "analysis/qc/reads_per_cell/rpc01_reads_per_cell.R",
+  reads = c("output/qc_coverage/subsampled_flamesv2/org_1A_genome_sub.bam" = "1% subsample of the FLAMES genome alignments (one per organoid; analysis/qc/coverage_qc/run_coverage_qc.sh)",
+            "analysis/figures/figS1/s1_per_cell_metrics.csv" = "s1_01_per_cell_metrics.R",
+            "output/sups/Supplementary_Table_1_sample_QC_sequencing_summary.csv" = "build_supplementary_table1_sample_qc.R"),
+  writes = c("output/qc/reads_per_cell/rpc_reads_per_cell.csv", "output/qc/reads_per_cell/rpc_reads_per_cell_summary.csv"),
+  time = "~1 min",
+  note = "Reads per cell = reads in a fixed-seed 1% subsample of each organoid's alignments × 100 (the full alignment files are 33–57 GB each). Needs samtools.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/qc/reads_per_cell/rpc01_reads_per_cell.R"
+#| code: !expr script_code("analysis/qc/reads_per_cell/rpc01_reads_per_cell.R")
+```
+:::
+
+## [Table S1B]{.panel-tag} Depth compared with published long-read single-cell studies
+
+```{r}
+x <- readLines(fp("output/sups/Table_S1B_long_read_sc_depth_comparison.csv"))
+blank <- which(!nzchar(trimws(gsub(",", "", x))))[1]
+t1b <- fread(text = x[2:(blank - 1)])
+t1b_notes <- gsub('^"|"$|,+$', "", x[(blank + 1):length(x)])
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Table S1B
+```{r}
+show_table(t1b, max_static = 20)
+table_path("output/sups/Table_S1B_long_read_sc_depth_comparison.csv")
+```
+
+```{r}
+#| results: asis
+cat(paste0("- ", t1b_notes[nzchar(t1b_notes)], collapse = "\n"))
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_table_Sx_lr_depth_comparison.R and rpc02_patowary_depth_compare.R
+```{r}
+files_table(
+  script = "code/build_table_Sx_lr_depth_comparison.R",
+  reads = c("output/qc/reads_per_cell/rpc_reads_per_cell.csv" = "rpc01_reads_per_cell.R",
+            "output/qc/reads_per_cell/rpc02_patowary_depth_compare.csv" = "rpc02_patowary_depth_compare.R"),
+  writes = c("output/sups/Table_S1B_long_read_sc_depth_comparison.csv", "output/sups/Table_S1B_long_read_sc_depth_comparison_detailed.csv"),
+  time = "seconds", note = "Depths of the other studies are taken from their papers (cited in the table).")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/build_table_Sx_lr_depth_comparison.R"
+#| code: !expr script_code("code/build_table_Sx_lr_depth_comparison.R")
+```
+```{r}
+files_table(
+  script = "analysis/qc/reads_per_cell/rpc02_patowary_depth_compare.R",
+  reads = c("data/external/patowary2024/sc/" = "Patowary et al. 2024 per-cell isoform counts (github.com/gandallab/Dev_Brain_IsoSeq)",
+            "analysis/figures/figS1/s1_per_cell_metrics.csv" = "s1_01_per_cell_metrics.R"),
+  writes = "output/qc/reads_per_cell/rpc02_patowary_depth_compare.csv", time = "~1 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/qc/reads_per_cell/rpc02_patowary_depth_compare.R"
+#| code: !expr script_code("analysis/qc/reads_per_cell/rpc02_patowary_depth_compare.R")
+```
+:::

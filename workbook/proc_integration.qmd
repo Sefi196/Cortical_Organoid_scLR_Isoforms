@@ -1,0 +1,87 @@
+---
+title: "Data processing · Integration"
+subtitle: "Organoids of the same age combined, one object per time point"
+---
+
+```{r}
+source("R/_common.R")
+```
+
+::: {.lead-in}
+The QC-filtered organoids of each age were merged (1 month: 1A, 1B; 3 months: 3A–3C; 6 months: 6A–6C). Each merged object was normalised, and clusters were found on 15 principal components (resolution 0.7). Organoids were then integrated with Harmony, and the UMAP of the Harmony embedding (15 dimensions) is the one used in Fig. 1D and on the annotation page.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Inputs: the saved QC results of each organoid, `output/qc/org_<organoid>/org_<organoid>_qc_results.qs` ([Quality control](proc_qc.qmd)).
+
+**Run order**: one notebook per time point, identical apart from the time point. From the project folder:
+
+```
+quarto render analysis/integration/integration_1_month.qmd --execute
+quarto render analysis/integration/integration_3_month.qmd --execute
+quarto render analysis/integration/integration_6_month.qmd --execute
+```
+
+The notebooks are saved with `eval: false`, so `--execute` (or running the chunks in R) is needed to run them.
+:::
+
+## Organoids before and after integration
+
+Cells coloured by organoid on the UMAP of the merged organoids (left) and after Harmony (right).
+
+::: {.panel-tabset}
+```{r}
+#| results: asis
+STAGES <- c(one_month = "1 month", three_month = "3 months", six_month = "6 months")
+for (st in names(STAGES)) {
+  f <- sprintf("analysis/figures/processing_workbook/pw01_integration_%s.pdf", st)
+  cat(sprintf("\n### %s\n\n", STAGES[[st]]), fig_html(pdf_png(f), f), "\n\n", sep = "")
+}
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · the integration notebook (integration_3_month.qmd; the same for every time point)
+```{r}
+files_table(
+  script = "analysis/integration/integration_3_month.qmd",
+  run = "quarto render analysis/integration/integration_3_month.qmd --execute",
+  reads = c("output/qc/org_3A/org_3A_qc_results.qs" = "Quality control (and org_3B, org_3C)"),
+  writes = c("output/seurat_objects/three_month/merged_three_month_org_3A-org_3B-org_3C_filt.qs",
+             "output/seurat_objects/three_month/merged_three_month_processed.qs",
+             "output/seurat_objects/three_month/harm_three_month.qs"),
+  time = "~20 min")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/integration/integration_3_month.qmd"
+#| code: !expr qmd_code("analysis/integration/integration_3_month.qmd")
+```
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · the panels on this page
+```{r}
+files_table(
+  script = "analysis/figures/processing_workbook/pw01_integration_annotation_umaps.R",
+  run = "Rscript --vanilla analysis/processing_checks/pc02_export_stage_metadata.R\nRscript --vanilla analysis/figures/processing_workbook/pw01_integration_annotation_umaps.R",
+  reads = c("analysis/processing_checks/pc02_cells_one_month.csv" = "pc02_export_stage_metadata.R (and three_month, six_month)"),
+  writes = c("analysis/figures/processing_workbook/pw01_integration_one_month.pdf", "analysis/figures/processing_workbook/pw01_integration_three_month.pdf",
+             "analysis/figures/processing_workbook/pw01_integration_six_month.pdf"),
+  time = "~2 min for the export, seconds for the panels")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/processing_checks/pc02_export_stage_metadata.R"
+#| code: !expr script_code("analysis/processing_checks/pc02_export_stage_metadata.R")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/processing_workbook/pw01_integration_annotation_umaps.R"
+#| code: !expr script_code("analysis/figures/processing_workbook/pw01_integration_annotation_umaps.R")
+```
+:::

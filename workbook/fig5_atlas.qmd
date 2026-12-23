@@ -1,0 +1,185 @@
+---
+title: "Figure 5 · Risk isoforms in the atlas"
+subtitle: "Table S6 · Fig. 5A–B · Table S7 · Fig. S11"
+---
+
+```{r}
+source("R/_common.R")
+RWS <- "analysis/iso_enrichment/risk_where_expressed"; RW <- "output/risk_where_expressed"; F5 <- "analysis/figures/fig5"
+DIS <- c("SCZ", "BD", "MDD", "ASD", "ADHD")
+uc <- read_out("output/risk_isoform_all_tab_universe/risk_universe_counts.csv")[tab == "All"][, disorder := factor(disorder, DIS)][order(disorder)]
+```
+
+::: {.lead-in}
+Risk isoforms are transcripts linked to schizophrenia (SCZ), bipolar disorder (BD), major depressive disorder (MDD), autism (ASD) or ADHD by transcript-level genetic studies of the human brain. `r sprintf("%.0f–%.0f%%", min(uc$pct_atlas), max(uc$pct_atlas))` of each disorder's risk transcripts were found in the organoid atlas. The risk isoforms are called as isoform markers or by DTE or DTU about as often as matched isoforms; their genes are called by DGE more often than matched genes for SCZ, BD and MDD (Table S7).
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the curated risk workbook `data/iso_risk/isoform_level_corroborated_hits_10-4-26.xlsx`, read by every script through `code/risk_sources.R` (Walker et al., 2019 excluded: its results are gene-level), and the merged object from [Data processing](proc_final_objects.qmd).
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript manuscript/build_table_S6_noWalker.R` | Table S6 |
+| 2 | `Rscript analysis/iso_enrichment/build_risk_isoform_all_tab_universe.R` | risk transcripts found in the atlas |
+| 3 | `Rscript analysis/iso_enrichment/risk_where_expressed/rw22_risk_top_quartile.R` | expression percentiles |
+| 4 | `PANEL_W_MM=87 Rscript analysis/figures/fig5/build_fig5_panelA_atlas.R`; the same for `build_fig5_panelB_expression.R` | Fig. 5A–B |
+| 5 | `Rscript analysis/iso_enrichment/risk_where_expressed/rw66b_risk_fig2_calls_broad_v2.R` | Table S7 |
+| 6 | `rw51_risk_gene_go.R`, then `analysis/figures/fig5/build_fig5_supp_GO.R` | Fig. S11 |
+| 7 | `FIG5_LAYOUT=final14 Rscript analysis/figures/fig5/build_fig5_assembly.R` | the Figure 5 page |
+:::
+
+## [Table S6]{.panel-tag} The risk-isoform lists
+
+Transcript-level associations collated from studies that combined GWAS with isoform-level brain data (isoform TWAS, colocalisation of transcript QTLs, Mendelian randomisation).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · risk_sources.R and build_table_S6_noWalker.R
+```{r}
+files_table(script = "manuscript/build_table_S6_noWalker.R",
+            writes = "manuscript/tableS6_noWalker/Table_S6_psychiatric_risk_isoforms.xlsx")
+```
+::: {.panel-tabset}
+### risk_sources.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/risk_sources.R"
+#| code: !expr script_code("code/risk_sources.R")
+```
+### build_table_S6_noWalker.R
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "manuscript/build_table_S6_noWalker.R"
+#| code: !expr script_code("manuscript/build_table_S6_noWalker.R")
+```
+:::
+:::
+
+## [5A–B]{.panel-tag} Found in the atlas, and how highly expressed
+
+A: risk transcripts of each disorder found in the atlas (transcript ID quantified in the organoid data). B: expression percentiles (mean CPM) of the risk isoforms among all atlas isoforms, and of their genes among all genes.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_risk_isoform_all_tab_universe.R and rw22_risk_top_quartile.R
+```{r}
+files_table(script = "analysis/iso_enrichment/build_risk_isoform_all_tab_universe.R",
+            run = "Rscript analysis/iso_enrichment/build_risk_isoform_all_tab_universe.R\nRscript analysis/iso_enrichment/risk_where_expressed/rw22_risk_top_quartile.R",
+            writes = c("output/risk_isoform_all_tab_universe/risk_universe_counts.csv", file.path(RW, "rw22_percentile_summary.csv")))
+```
+::: {.panel-tabset}
+### atlas universe
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/build_risk_isoform_all_tab_universe.R"
+#| code: !expr script_code("analysis/iso_enrichment/build_risk_isoform_all_tab_universe.R")
+```
+### rw22
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw22_risk_top_quartile.R"
+#| code: !expr script_code(file.path(RWS, "rw22_risk_top_quartile.R"))
+```
+:::
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_fig5_panelA_atlas.R and build_fig5_panelB_expression.R
+```{r}
+files_table(script = file.path(F5, "build_fig5_panelA_atlas.R"),
+            run = "PANEL_W_MM=87 Rscript analysis/figures/fig5/build_fig5_panelA_atlas.R\nPANEL_W_MM=87 Rscript analysis/figures/fig5/build_fig5_panelB_expression.R",
+            writes = c(file.path(F5, "fig5_panelA_atlas.pdf"), file.path(F5, "fig5_panelB_expression.pdf")))
+```
+::: {.panel-tabset}
+### panel A
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig5/build_fig5_panelA_atlas.R"
+#| code: !expr script_code(file.path(F5, "build_fig5_panelA_atlas.R"))
+```
+### panel B
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig5/build_fig5_panelB_expression.R"
+#| code: !expr script_code(file.path(F5, "build_fig5_panelB_expression.R"))
+```
+:::
+:::
+
+```{r}
+panel(c(file.path(F5, "fig5_panelA_atlas.pdf"), file.path(F5, "fig5_panelB_expression.pdf")))
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · found in the atlas; median expression percentiles
+```{r}
+pc <- dcast(read_out(file.path(RW, "rw22_percentile_summary.csv"))[, .(disorder, set, median)], disorder ~ set, value.var = "median")
+x <- merge(uc[, .(Disorder = as.character(disorder), `Risk transcripts` = fmt(n_transcripts), `Found in the atlas` = fmt(n_atlas), `%` = pct_atlas)],
+           pc[, lapply(.SD, round), by = disorder][, Disorder := disorder][, disorder := NULL], by = "Disorder", sort = FALSE)
+show_table(x)
+table_path("output/risk_isoform_all_tab_universe/risk_universe_counts.csv")
+```
+:::
+
+## [Table S7]{.panel-tag} Risk isoforms among the Figure 2 calls
+
+How often risk isoforms and their genes were called as cell-type markers or as DGE/DTE/DTU hits in Figure 2, against 1,000 sets of isoforms matched on expression and detection deciles.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rw66b_risk_fig2_calls_broad_v2.R
+```{r}
+files_table(script = file.path(RWS, "rw66b_risk_fig2_calls_broad_v2.R"), writes = "output/sups/Table_S7_risk_isoforms_cell_type_calls_broad_v2.csv")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw66b_risk_fig2_calls_broad_v2.R"
+#| code: !expr script_code(file.path(RWS, "rw66b_risk_fig2_calls_broad_v2.R"))
+```
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · Table S7
+```{r}
+s7 <- read_out("output/sups/Table_S7_risk_isoforms_cell_type_calls_broad_v2.csv")
+show_table(s7[, .(Call = call, Level = level, Disorder = disorder, n, `% called` = round(pct, 1),
+                  `Matched sets, median (95% range)` = sprintf("%.1f (%.1f–%.1f)", matched_mid, matched_lo, matched_hi), FDR = fmt_p(fdr))])
+table_path("output/sups/Table_S7_risk_isoforms_cell_type_calls_broad_v2.csv")
+```
+:::
+
+## [S11]{.panel-tag} GO terms of the parent genes
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · rw51_risk_gene_go.R and build_fig5_supp_GO.R
+```{r}
+files_table(script = file.path(F5, "build_fig5_supp_GO.R"),
+            run = "Rscript analysis/iso_enrichment/risk_where_expressed/rw51_risk_gene_go.R\nRscript analysis/figures/fig5/build_fig5_supp_GO.R",
+            writes = file.path(F5, "fig5_supp_GO_parent_genes.pdf"))
+```
+::: {.panel-tabset}
+### rw51
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/iso_enrichment/risk_where_expressed/rw51_risk_gene_go.R"
+#| code: !expr script_code(file.path(RWS, "rw51_risk_gene_go.R"))
+```
+### figure
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig5/build_fig5_supp_GO.R"
+#| code: !expr script_code(file.path(F5, "build_fig5_supp_GO.R"))
+```
+:::
+:::
+
+```{r}
+panel(file.path(F5, "fig5_supp_GO_parent_genes.pdf"), width = 80)
+```

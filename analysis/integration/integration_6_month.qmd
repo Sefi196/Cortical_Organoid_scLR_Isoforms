@@ -1,0 +1,282 @@
+---
+title: "Integration_6_month"
+freeze: true
+execute:
+  warning: false
+  message: false
+  eval: false
+params:
+  recompute_merge: false
+---
+
+```{r, echo=TRUE}
+library(here)
+library(qs)
+library(Seurat)
+library(patchwork)
+library(knitr)
+library(stringr)
+library(grid)
+library(patchwork)
+library(gridExtra)
+library(dplyr)
+#setseed
+set.seed(2025)
+
+# ---- setup ----
+samples <- c("org_6A", "org_6B", "org_6C")
+stage   <- "six_month"
+
+cat("Samples for integration:", paste(samples, collapse = ", "), "\n")
+cat("Time point:", stage, "\n")
+
+# ---- input: per-sample QC results ----
+qs_paths <- here("output", "qc", samples, paste0(samples, "_qc_results.qs"))
+names(qs_paths) <- samples
+stopifnot(all(file.exists(qs_paths)))
+
+# ---- output: merged seurat object ----
+out_dir <- here("output", "seurat_objects", stage)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+sample_tag     <- paste(samples, collapse = "-")
+merged_qs_path <- file.path(out_dir, paste0("merged_", stage, "_", sample_tag, "_filt.qs"))
+
+cat("Merged object path:\n", merged_qs_path, "\n")
+
+```
+
+## Read in required files
+
+```{r, echo=TRUE, eval = params$recompute_merge}
+# ---- compute or load merged object (QC-script style) ----
+if (isTRUE(params$recompute_merge) || !file.exists(merged_qs_path)) {
+
+  cat("Building merged object from per-sample QC .qs files...\n")
+
+  qc_list     <- lapply(qs_paths, qread)
+  seurat_list <- lapply(qc_list, function(x) x$singlet_seurat_object)
+
+  merged_seurat <- merge(
+    seurat_list[[1]],
+    y = seurat_list[-1],
+    add.cell.ids = samples,
+    project = stage
+  )
+
+  # annotate metadata
+  cell_ids <- colnames(merged_seurat)
+  merged_seurat$sample     <- sub("_(?=[^_]+$).*", "", cell_ids, perl = TRUE)  # before last "_"
+  merged_seurat$barcode    <- sub("^.*_", "", cell_ids)                       # after last "_"
+  merged_seurat$time_point <- stage
+
+  # save immediately (so re-renders are fast)
+  qsave(merged_seurat, merged_qs_path, preset = "fast")
+  cat("Merged object saved to:", merged_qs_path, "\n")
+
+} else {
+  cat("Merge not recomputed. Using existing:", merged_qs_path, "\n")
+}
+
+# always load (ensures merged_seurat exists in both branches)
+merged_seurat <- qread(merged_qs_path)
+
+```
+
+```{r, echo=TRUE}
+# ---- merged object provenance (QC-style) ----
+info <- file.info(merged_qs_path)
+
+knitr::kable(
+  data.frame(
+    file    = basename(merged_qs_path),
+    mtime   = info$mtime,
+    size_mb = round(info$size / 1024^2, 2)
+  ),
+  caption = "Merged Seurat object used for this report"
+)
+```
+
+## Merged UMAP generation / standard preprocessing
+
+```{r, echo=TRUE, eval = params$recompute_merge}
+# Apply normal preprocessing steps to merged file 
+merged_seurat <- NormalizeData(merged_seurat)
+merged_seurat <- FindVariableFeatures(merged_seurat)
+merged_seurat <- ScaleData(merged_seurat)
+merged_seurat <- RunPCA(merged_seurat)
+
+print(ElbowPlot(merged_seurat, ndim = 50))
+
+merged_seurat <- FindNeighbors(merged_seurat, dims = 1:15)
+merged_seurat <- FindClusters(merged_seurat, resolution = 0.5) # changed res 0.7 too many clusters  
+merged_seurat <- RunUMAP(merged_seurat, dims = 1:15)
+
+# overwrite a single, unambiguous output (stage-specific)
+out_dir <- here("output", "seurat_objects", stage)
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+merged_qs_path <- file.path(out_dir, paste0("merged_", stage, "_processed.qs"))
+
+qsave(merged_seurat, merged_qs_path, preset = "fast")
+cat("Saved merged+processed object to:", merged_qs_path, "\n")
+
+# show provenance in the report
+info <- file.info(merged_qs_path)
+knitr::kable(data.frame(
+  file    = basename(merged_qs_path),
+  mtime   = info$mtime,
+  size_mb = round(info$size / 1024^2, 2)
+))
+
+```
+
+load the merged file
+
+```{r, echo=TRUE}
+# ---- load processed merged object (always) ----
+
+processed_qs_path <- here(
+  "output", "seurat_objects", stage,
+  paste0("merged_", stage, "_processed.qs")
+)
+
+if (!file.exists(processed_qs_path)) {
+  stop(
+    "Processed merged object not found: ", processed_qs_path,
+    "\nSet params$recompute_merge: true and render once."
+  )
+}
+
+merged_seurat <- qread(processed_qs_path)
+cat("Loaded processed merged Seurat object:\n", processed_qs_path, "\n")
+
+# provenance (like QC pages)
+info <- file.info(processed_qs_path)
+knitr::kable(data.frame(
+  file    = basename(processed_qs_path),
+  mtime   = info$mtime,
+  size_mb = round(info$size / 1024^2, 2)
+))
+
+```
+
+#QC plots on Meged Data file
+
+```{r, echo=TRUE}
+# QC plots pooled (all cells share the same time_point)
+VlnPlot(
+  merged_seurat,
+  features = c("nFeature_RNA", "nCount_RNA", "percent.mt"),
+  ncol = 3,
+  group.by = "time_point"
+) + plot_annotation(title = paste0("QC metrics combined (", stage, ")"))
+
+# QC plots by sample
+VlnPlot(
+  merged_seurat,
+  features = c("nFeature_RNA", "nCount_RNA", "percent.mt"),
+  ncol = 3,
+  group.by = "sample"
+) + plot_annotation(title = "QC metrics grouped by sample")
+
+```
+
+```{r, echo=TRUE, merged_plots, message=TRUE, warning=TRUE, paged.print=TRUE, fig.width=10, fig.height=5}
+#Lets plot the merged file. 
+p1 <- FeaturePlot(merged_seurat, reduction = 'umap', features = 'nCount_RNA')
+p2 <- FeaturePlot(merged_seurat, reduction = "umap", features = 'nFeature_RNA')
+p3 <- DimPlot(merged_seurat, reduction = 'umap', group.by = "seurat_clusters")
+p4 <- DimPlot(merged_seurat, reduction = 'umap', group.by = 'sample')
+
+grid.arrange(p1, p2, p3, p4, ncol = 2)
+```
+
+### Integration
+
+```{r Integration, echo=TRUE, message=TRUE, warning=FALSE, paged.print=TRUE, fig.width=15, fig.height=5}
+# ---- load merged object for integration ----
+qs_path <- here(
+  "output", "seurat_objects", stage,
+  paste0("merged_", stage, "_processed.qs")
+)
+stopifnot(file.exists(qs_path))
+
+merged_seurat <- qs::qread(qs_path)
+
+# provenance
+info <- file.info(qs_path)
+knitr::kable(data.frame(
+  file    = basename(qs_path),
+  mtime   = info$mtime,
+  size_mb = round(info$size / 1024^2, 2)
+), caption = "Input merged object used for Harmony integration")
+
+# ---- Seurat v5 prep for integration ----
+merged_seurat <- JoinLayers(merged_seurat)
+
+# split RNA layer by sample identity (use your metadata column)
+# (If you prefer orig.ident, swap "sample" -> "orig.ident")
+stopifnot("sample" %in% colnames(merged_seurat@meta.data))
+merged_seurat[["RNA"]] <- split(merged_seurat[["RNA"]], f = merged_seurat$sample)
+
+# ---- Harmony integration ----
+# Note: Harmony/UMAP can still vary a bit across runs/nodes even with set.seed().
+set.seed(2025)
+
+obj <- IntegrateLayers(
+  object         = merged_seurat,
+  method         = HarmonyIntegration,
+  orig.reduction = "pca",
+  new.reduction  = "integrated.harm",
+  verbose        = FALSE
+)
+
+print(ElbowPlot(obj, ndims = 50))
+
+```
+
+```{r Integration_plots, echo=TRUE, message=TRUE, warning=FALSE, paged.print=TRUE, fig.width=15, fig.height=5}
+obj <- RunUMAP(
+  obj,
+  reduction = "integrated.harm",
+  dims = 1:15,
+  reduction.name = "umap.harm"
+)
+
+# choose groupings that exist in *your* object
+group_vars <- c("time_point", "sample", "seurat_clusters")
+group_vars <- group_vars[group_vars %in% colnames(obj@meta.data)]
+
+stopifnot(length(group_vars) > 0)
+
+print(DimPlot(
+  obj,
+  reduction = "umap.harm",
+  group.by = group_vars,
+  label = TRUE
+))
+
+print(FeaturePlot(
+  obj,
+  reduction = "umap.harm",
+  features = c("nCount_RNA", "nFeature_RNA")
+))
+
+# ---- save harmony object (stage-specific, unambiguous) ----
+harm_qs_path <- here(
+  "output", "seurat_objects", stage,
+  paste0("harm_", stage, ".qs")
+)
+
+qsave(obj, harm_qs_path, preset = "fast")
+cat("Saved Harmony-integrated object to:", harm_qs_path, "\n")
+
+# provenance
+info2 <- file.info(harm_qs_path)
+knitr::kable(data.frame(
+  file    = basename(harm_qs_path),
+  mtime   = info2$mtime,
+  size_mb = round(info2$size / 1024^2, 2)
+), caption = "Saved Harmony-integrated object")
+```

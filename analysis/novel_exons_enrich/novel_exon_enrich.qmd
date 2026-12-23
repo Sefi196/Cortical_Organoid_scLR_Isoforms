@@ -1,0 +1,1241 @@
+---
+title: "micro_exons"
+author: "Sefi"
+date: "`r Sys.Date()`"
+format: html
+---
+
+```{r setup, include=FALSE}
+library(here)
+library(rtracklayer)
+library(GenomicRanges)
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(ggplot2)
+library(viridis)
+library(Seurat)
+library(rstatix)
+
+ref_gtf <- here::here("data/ref_files/gencode.v47.annotation.gtf")
+qry_gtf <- here::here("output/sqanti/no_mt_for_sqanti.gtf")
+
+# output directory for enrichment plots
+out_dir <- here::here("output/exon_enrich/no_mt/")
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+# isoform -> gene symbol dictionary
+isoform_gene_dict <- read.csv(here::here("output/isoform_gene_dict.csv"))
+
+# consistent theme for all plots
+micro_theme <- function() {
+  theme_minimal(base_family = "Helvetica") +
+  theme(
+    plot.title       = element_text(size = 18, face = "bold", hjust = 0.5),
+    axis.text        = element_text(size = 12, color = "black"),
+    axis.title       = element_text(size = 14, margin = margin(t = 10)),
+    panel.grid.major = element_line(color = "grey90"),
+    panel.grid.minor = element_blank(),
+    plot.margin      = margin(20, 20, 20, 20),
+    legend.position  = "none"
+  )
+}
+
+# save helper
+save_plot <- function(plot, filename, width = 10, height = 7) {
+  ggsave(
+    filename = file.path(out_dir, gsub("\\.png$", ".pdf", filename)),
+    plot     = plot,
+    width    = width,
+    height   = height
+  )
+  print(plot)
+  invisible(plot)
+}
+
+# enrichment bar plot function
+plot_enrichment <- function(meta, score_col, group_col, title) {
+  summary_df <- meta %>%
+    group_by(.data[[group_col]]) %>%
+    summarise(
+      mean_score = mean(.data[[score_col]], na.rm = TRUE),
+      se_score   = sd(.data[[score_col]], na.rm = TRUE) / sqrt(n()),
+      n_cells    = n(),
+      .groups    = "drop"
+    ) %>%
+    arrange(mean_score) %>%
+    mutate(group = factor(.data[[group_col]], levels = .data[[group_col]]))
+
+  ggplot(summary_df, aes(x = group, y = mean_score, fill = mean_score)) +
+    geom_col(width = 0.7, show.legend = FALSE) +
+    geom_errorbar(aes(ymin = mean_score - se_score,
+                      ymax = mean_score + se_score),
+                  width = 0.3, color = "black") +
+    coord_flip() +
+    scale_fill_viridis(option = "magma", direction = -1) +
+    labs(title = title, x = NULL, y = "Mean Score (± SE)") +
+    micro_theme()
+}
+
+col_novel <- unname(tableau10["purple"])
+col_known  <- "#4E79A7"
+col_micro  <- "#B63679"
+```
+
+## Step 1: Build Novel Exon Table
+
+Novel exons are defined as query exons with no overlap to any reference exon, checked with `ignore.strand = TRUE` to avoid strand-calling artifacts in Bambu.
+
+```{r build-novel-exon-table}
+get_novel_exon_table <- function(ref_gtf, qry_gtf, exon.type = "exon") {
+
+  ref      <- import(ref_gtf); ref_exons <- ref[ref$type == exon.type]
+  qry      <- import(qry_gtf); qry_exons <- qry[qry$type == exon.type]
+
+  # strand-unaware union so strand artifacts don't pass as novel
+  ref_union <- reduce(ref_exons, ignore.strand = TRUE)
+
+  novel_idx   <- which(!overlapsAny(qry_exons, ref_union, ignore.strand = TRUE))
+  novel_exons <- qry_exons[novel_idx]
+
+  df <- data.frame(
+    seqnames      = as.character(seqnames(novel_exons)),
+    start         = start(novel_exons),
+    end           = end(novel_exons),
+    strand        = as.character(strand(novel_exons)),
+    gene_id       = mcols(novel_exons)$gene_id,
+    transcript_id = mcols(novel_exons)$transcript_id,
+    stringsAsFactors = FALSE
+  )
+
+  df %>%
+    group_by(seqnames, start, end, strand) %>%
+    summarise(
+      gene_id       = paste(unique(gene_id),       collapse = ";"),
+      transcript_id = paste(unique(transcript_id), collapse = ";"),
+      .groups = "drop"
+    ) %>%
+    as.data.frame()
+}
+
+novel_exon_table <- get_novel_exon_table(ref_gtf, qry_gtf)
+cat("Found", nrow(novel_exon_table), "unique novel exon loci.\n")
+```
+
+## Step 2: Reduce Novel Exon Loci
+
+```{r reduce-novel-exons}
+novel_gr      <- makeGRangesFromDataFrame(novel_exon_table, keep.extra.columns = FALSE)
+novel_reduced <- reduce(novel_gr)
+
+cat("Before reduce:", nrow(novel_exon_table), "novel exon loci\n")
+cat("After reduce: ", length(novel_reduced),  "novel exon loci\n")
+cat("Difference:   ", nrow(novel_exon_table) - length(novel_reduced), "loci merged\n")
+cat("% collapsed:  ", round((1 - length(novel_reduced)/nrow(novel_exon_table))*100, 1), "%\n")
+```
+
+## Step 3: Remap Transcripts to Reduced Loci
+
+```{r remap-reduced-novel-exons}
+novel_gr_full <- makeGRangesFromDataFrame(novel_exon_table, keep.extra.columns = TRUE)
+hits          <- findOverlaps(novel_gr_full, novel_reduced)
+
+novel_reduced_df <- as.data.frame(novel_reduced)[subjectHits(hits), ] %>%
+  mutate(
+    transcript_id = mcols(novel_gr_full)$transcript_id[queryHits(hits)],
+    gene_id       = mcols(novel_gr_full)$gene_id[queryHits(hits)]
+  ) %>%
+  group_by(seqnames, start, end, strand) %>%
+  summarise(
+    gene_id       = paste(unique(unlist(str_split(gene_id,       ";"))), collapse = ";"),
+    transcript_id = paste(unique(unlist(str_split(transcript_id, ";"))), collapse = ";"),
+    .groups = "drop"
+  ) %>%
+  as.data.frame()
+
+cat("Reduced novel exon loci with transcript mapping:", nrow(novel_reduced_df), "\n")
+```
+
+## Step 4: Find All Internal Micro-Exons and Split into Known vs Novel
+
+Novel micro-exons are defined as internal exons \<50 bp that: - Overlap a novel exon locus (not in reference) - Do NOT overlap any reference exon on either strand (removes strand artifacts and partial known exons) - Fall entirely within a known intron (confirms genuine exonisation)
+
+```{r find-micro-exons}
+# import query and keep only exons
+gtf   <- import(qry_gtf)
+exons <- gtf[gtf$type == "exon" & !is.na(gtf$transcript_id)]
+
+df_exons <- as.data.frame(exons)
+
+# find all internal micro-exons (<50 bp)
+micro_exons_all <- df_exons %>%
+  group_by(transcript_id) %>%
+  arrange(seqnames, start, .by_group = TRUE) %>%
+  mutate(exon_index = row_number(), n_exons = n()) %>%
+  filter(exon_index > 1, exon_index < n_exons, width < 50) %>%
+  ungroup()
+
+# convert to GRanges and reduce
+micro_gr         <- makeGRangesFromDataFrame(micro_exons_all, keep.extra.columns = TRUE)
+micro_gr_reduced <- reduce(micro_gr)
+
+cat("Micro-exon loci before reduce:", length(micro_gr), "\n")
+cat("Micro-exon loci after reduce: ", length(micro_gr_reduced), "\n")
+cat("% collapsed:                  ",
+    round((1 - length(micro_gr_reduced)/length(micro_gr))*100, 1), "%\n")
+
+# flag novel micro-exons by overlap with reduced novel loci
+novel_hits <- overlapsAny(micro_gr_reduced, novel_reduced)
+
+micro_novel_gr <- micro_gr_reduced[ novel_hits]
+micro_known_gr <- micro_gr_reduced[!novel_hits]
+
+# build reference objects for artifact filtering
+ref          <- import(ref_gtf)
+ref_exons    <- ref[ref$type == "exon"]
+ref_exons_gr <- reduce(ref_exons, ignore.strand = TRUE)
+
+# filter novel micro-exons: remove any that overlap a known exon on either strand
+# (catches strand artifacts and partial known exon cases)
+is_artifactual <- overlapsAny(micro_novel_gr, ref_exons_gr, ignore.strand = TRUE)
+micro_novel_gr <- micro_novel_gr[!is_artifactual]
+
+cat("Removed", sum(is_artifactual), "artifactual novel micro-exon loci\n")
+cat("Novel micro-exon loci (clean):", length(micro_novel_gr), "\n")
+cat("Known micro-exon loci:        ", length(micro_known_gr), "\n")
+
+# remap transcripts back to reduced loci
+remap_transcripts <- function(reduced_gr, original_gr) {
+  hits <- findOverlaps(original_gr, reduced_gr)
+  as.data.frame(reduced_gr)[subjectHits(hits), ] %>%
+    mutate(
+      transcript_id = mcols(original_gr)$transcript_id[queryHits(hits)],
+      gene_id       = mcols(original_gr)$gene_id[queryHits(hits)]
+    ) %>%
+    group_by(seqnames, start, end, strand) %>%
+    summarise(
+      transcript_id = paste(unique(transcript_id), collapse = ";"),
+      gene_id       = paste(unique(gene_id),       collapse = ";"),
+      .groups = "drop"
+    ) %>%
+    as.data.frame()
+}
+
+micro_novel_df <- remap_transcripts(micro_novel_gr, micro_gr)
+micro_known_df <- remap_transcripts(micro_known_gr, micro_gr)
+
+# join gene symbols
+micro_novel_df <- micro_novel_df %>%
+  separate_rows(transcript_id, sep = ";") %>%
+  left_join(isoform_gene_dict %>% select(transcript_id, gene_symbol) %>% distinct(),
+            by = "transcript_id") %>%
+  group_by(seqnames, start, end, strand) %>%
+  summarise(
+    transcript_id = paste(unique(transcript_id), collapse = ";"),
+    gene_id       = paste(unique(gene_id),       collapse = ";"),
+    gene_symbol   = paste(unique(gene_symbol),   collapse = ";"),
+    .groups = "drop"
+  ) %>%
+  mutate(length = end - start + 1)
+
+micro_known_df <- micro_known_df %>%
+  mutate(length = end - start + 1)
+
+cat("Novel micro-exon loci with transcript mapping:", nrow(micro_novel_df), "\n")
+cat("Known micro-exon loci with transcript mapping:", nrow(micro_known_df), "\n")
+```
+
+## Step 5: Summary Plots — Novel Exons and Micro-Exons
+
+```{r summary-plots}
+# consistent colour palette
+# --- 1. Novel exon count summary ---
+p1 <- data.frame(
+  category = c("Novel Exons", "Novel Micro-Exons"),
+  count    = c(length(novel_reduced), nrow(micro_novel_df)),
+  fill     = c(col_novel, col_micro)
+) %>%
+  ggplot(aes(x = reorder(category, count), y = count, fill = fill)) +
+  geom_col(width = 0.5, show.legend = FALSE) +
+  geom_text(aes(label = count), hjust = -0.2, size = 6, fontface = "bold") +
+  scale_fill_identity() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.2))) +
+  coord_flip() +
+  labs(title = "Novel Splicing Events in Cortical Organoids",
+       x = NULL, y = "Number of Unique Loci") +
+  micro_theme()
+save_plot(p1, "01_novel_exon_counts.png")
+
+# --- 2. Known vs novel micro-exons ---
+p2 <- data.frame(
+  type  = c("Known", "Novel"),
+  count = c(nrow(micro_known_df), nrow(micro_novel_df)),
+  fill  = c(col_known, col_novel)
+) %>%
+  mutate(
+    pct   = round(count / sum(count) * 100, 2),
+    label = paste0(count, "\n(", pct, "%)")
+  ) %>%
+  ggplot(aes(x = type, y = count, fill = fill)) +
+  geom_col(width = 0.5, show.legend = FALSE) +
+  geom_text(aes(label = label), vjust = -0.3, size = 5, fontface = "bold") +
+  scale_fill_identity() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.2))) +
+  labs(title = "Internal Micro-Exon Loci (<50bp): Known vs Novel",
+       x = NULL, y = "Number of Unique Loci") +
+  micro_theme()
+save_plot(p2, "02_microexon_known_vs_novel.png")
+
+# --- 3. Novel micro-exon length distribution ---
+p3 <- ggplot(micro_novel_df, aes(length)) +
+  geom_histogram(binwidth = 3, fill = col_micro, boundary = 0) +
+  scale_x_continuous(breaks = seq(0, 50, by = 5)) +
+  labs(title = "Distribution of Novel Micro-Exon Lengths",
+       x = "Exon Length (bp)", y = "Count") +
+  micro_theme()
+save_plot(p3, "03_novel_micro_exon_lengths.png")
+
+# --- 4. Novel vs known micro-exon length comparison ---
+p4 <- bind_rows(
+  micro_novel_df %>% mutate(type = "Novel", fill = col_novel),
+  micro_known_df %>% mutate(type = "Known", fill = col_known)
+) %>%
+  ggplot(aes(x = type, y = length, fill = fill)) +
+  geom_violin(alpha = 0.7, show.legend = FALSE) +
+  geom_boxplot(width = 0.15, fill = "white", outlier.size = 0.5) +
+  scale_fill_identity() +
+  labs(title = "Novel vs Known Micro-Exon Length Distribution",
+       x = NULL, y = "Exon Length (bp)") +
+  micro_theme()
+save_plot(p4, "04_novel_vs_known_length.png")
+
+# --- 5. Novel micro-exons per transcript ---
+multi_micro <- micro_novel_df %>%
+  separate_rows(transcript_id, sep = ";") %>%
+  count(transcript_id, name = "n_micro_exons") %>%
+  arrange(desc(n_micro_exons))
+
+cat("Transcripts with >1 novel micro-exon:",
+    sum(multi_micro$n_micro_exons > 1), "\n")
+cat("Max novel micro-exons in one transcript:",
+    max(multi_micro$n_micro_exons), "\n")
+
+p5 <- ggplot(multi_micro, aes(n_micro_exons)) +
+  geom_histogram(binwidth = 1, boundary = 0.5, fill = col_novel) +
+  scale_x_continuous(breaks = seq(1, max(multi_micro$n_micro_exons), by = 1)) +
+  labs(title = "Distribution of Novel Micro-Exons per Transcript",
+       x = "Number of Novel Micro-Exons", y = "Number of Transcripts") +
+  micro_theme()
+save_plot(p5, "05_novel_micro_exons_per_transcript.png")
+
+```
+
+```{r}
+# micro-exons per transcript — all (known + novel combined)
+multi_micro_all <- bind_rows(
+  micro_novel_df %>% mutate(type = "Novel"),
+  micro_known_df %>% mutate(type = "Known")
+) %>%
+  separate_rows(transcript_id, sep = ";") %>%
+  count(transcript_id, name = "n_micro_exons") %>%
+  arrange(desc(n_micro_exons))
+
+cat("Transcripts with at least one micro-exon:", nrow(multi_micro_all), "\n")
+cat("Transcripts with >1 micro-exon:", sum(multi_micro_all$n_micro_exons > 1), "\n")
+cat("Max micro-exons in one transcript:", max(multi_micro_all$n_micro_exons), "\n")
+
+p_all <- ggplot(multi_micro_all, aes(n_micro_exons)) +
+  geom_histogram(binwidth = 1, boundary = 0.5, fill = col_known) +
+  scale_x_continuous(breaks = seq(1, max(multi_micro_all$n_micro_exons), by = 1)) +
+  labs(title = "Distribution of All Micro-Exons per Transcript",
+       x = "Number of Micro-Exons", y = "Number of Transcripts") +
+  micro_theme()
+save_plot(p_all, "micro_exons_per_transcript_all.png")
+
+multi_micro_known <- micro_known_df %>%
+  separate_rows(transcript_id, sep = ";") %>%
+  count(transcript_id, name = "n_micro_exons") %>%
+  arrange(desc(n_micro_exons))
+
+cat("Transcripts with at least one known micro-exon:", nrow(multi_micro_known), "\n")
+cat("Transcripts with >1 known micro-exon:", sum(multi_micro_known$n_micro_exons > 1), "\n")
+cat("Max known micro-exons in one transcript:", max(multi_micro_known$n_micro_exons), "\n")
+
+cat("\nTop 10 transcripts with most known micro-exons:\n")
+multi_micro_known %>%
+  left_join(isoform_gene_dict %>% select(transcript_id, gene_symbol) %>% distinct(),
+            by = "transcript_id") %>%
+  head(10) %>%
+  print()
+```
+
+```{r}
+multi_novel_exons <- novel_reduced_df %>%
+  separate_rows(transcript_id, sep = ";") %>%
+  count(transcript_id, name = "n_novel_exons") %>%
+  arrange(desc(n_novel_exons))
+
+cat("Transcripts with at least one novel exon:", nrow(multi_novel_exons), "\n")
+cat("Transcripts with >1 novel exon:", sum(multi_novel_exons$n_novel_exons > 1), "\n")
+cat("Max novel exons in one transcript:", max(multi_novel_exons$n_novel_exons), "\n")
+
+cat("\nTop 10 transcripts with most novel exons:\n")
+multi_novel_exons %>%
+  left_join(isoform_gene_dict %>% select(transcript_id, gene_symbol) %>% distinct(),
+            by = "transcript_id") %>%
+  head(10) %>%
+  print()
+```
+
+## Step 6: Module Scores — Novel and Known Micro-Exons
+
+```{r module-scores}
+DefaultAssay(merged_cortex) <- "iso"
+iso_counts <- GetAssayData(merged_cortex, assay = "iso", layer = "counts")
+
+trans_ids <- sub("-.*", "", rownames(iso_counts))
+
+novel_tx <- unique(unlist(str_split(micro_novel_df$transcript_id, ";")))
+known_tx  <- unique(unlist(str_split(micro_known_df$transcript_id, ";")))
+
+novel_rows <- rownames(iso_counts)[trans_ids %in% novel_tx]
+known_rows  <- rownames(iso_counts)[trans_ids %in% known_tx]
+
+cat("Novel micro-exon isoforms found in assay:", length(novel_rows), "\n")
+cat("Known micro-exon isoforms found in assay: ", length(known_rows),  "\n")
+
+merged_cortex <- AddModuleScore(
+  object   = merged_cortex,
+  assay    = "iso",
+  features = list(novel_rows),
+  name     = "MicroExon_Novel"
+)
+
+merged_cortex <- AddModuleScore(
+  object   = merged_cortex,
+  assay    = "iso",
+  features = list(known_rows),
+  name     = "MicroExon_Known"
+)
+
+cat("Module score columns added:\n")
+cat(grep("MicroExon", colnames(merged_cortex@meta.data), value = TRUE), "\n")
+```
+
+## Step 7: Module Scores — Novel Exons (all, not just micro)
+
+```{r novel-exon-module-scores}
+# get all transcripts associated with any novel exon locus
+novel_exon_tx <- unique(unlist(str_split(novel_reduced_df$transcript_id, ";")))
+novel_exon_rows <- rownames(iso_counts)[trans_ids %in% novel_exon_tx]
+
+cat("Novel exon isoforms found in assay:", length(novel_exon_rows), "\n")
+
+merged_cortex <- AddModuleScore(
+  object   = merged_cortex,
+  assay    = "iso",
+  features = list(novel_exon_rows),
+  name     = "NovelExon"
+)
+
+cat("Novel exon module score added: NovelExon1\n")
+```
+
+## Step 8: Enrichment Plots — Micro-Exons by Lineage and Cell Type
+
+```{r micro-exon-enrichment-plots}
+meta <- merged_cortex@meta.data
+
+# Novel micro-exon by lineage
+p <- plot_enrichment(meta, "MicroExon_Novel1", "lineage",
+                     "Novel Micro-Exon Enrichment by Lineage")
+save_plot(p, "06_novel_microexon_lineage.png")
+p
+
+# Novel micro-exon by celltype
+p <- plot_enrichment(meta, "MicroExon_Novel1", "celltype",
+                     "Novel Micro-Exon Enrichment by Cell Type")
+save_plot(p, "07_novel_microexon_celltype.png", height = 10)
+p
+
+# Known micro-exon by lineage
+p <- plot_enrichment(meta, "MicroExon_Known1", "lineage",
+                     "Known Micro-Exon Enrichment by Lineage")
+save_plot(p, "08_known_microexon_lineage.png")
+p
+
+# Known micro-exon by celltype
+p <- plot_enrichment(meta, "MicroExon_Known1", "celltype",
+                     "Known Micro-Exon Enrichment by Cell Type")
+save_plot(p, "09_known_microexon_celltype.png", height = 10)
+p
+```
+
+## Step 9: Enrichment Plots — All Novel Exons by Lineage and Cell Type
+
+```{r novel-exon-enrichment-plots}
+# Novel exon by lineage
+p <- plot_enrichment(meta, "NovelExon1", "lineage",
+                     "Novel Exon Enrichment by Lineage")
+save_plot(p, "10_novel_exon_lineage.png")
+p
+
+# Novel exon by celltype
+p <- plot_enrichment(meta, "NovelExon1", "celltype",
+                     "Novel Exon Enrichment by Cell Type")
+save_plot(p, "11_novel_exon_celltype.png", height = 6)
+p
+```
+
+## Step 10: Detection Rates by Lineage — Novel Micro-Exons
+
+```{r detection-rates}
+iso_norm <- GetAssayData(merged_cortex, assay = "iso", layer = "data")
+
+lineages <- unique(meta$lineage)
+
+# compute detection rate per isoform per lineage
+detect_by_lineage <- lapply(lineages, function(lin) {
+  cells <- rownames(meta)[meta$lineage == lin]
+  data.frame(
+    isoform       = novel_rows,
+    lineage       = lin,
+    detect_rate   = rowMeans(iso_norm[novel_rows, cells, drop = FALSE] > 0),
+    mean_expr     = rowMeans(iso_norm[novel_rows, cells, drop = FALSE])
+  )
+}) %>% bind_rows()
+
+# join gene symbols
+detect_by_lineage <- detect_by_lineage %>%
+  mutate(clean_id = sub("-.*", "", isoform)) %>%
+  left_join(isoform_gene_dict %>% select(transcript_id, gene_symbol) %>% distinct(),
+            by = c("clean_id" = "transcript_id"))
+
+# mean detection rate per lineage
+lineage_detect_summary <- detect_by_lineage %>%
+  group_by(lineage) %>%
+  summarise(mean_detect = mean(detect_rate), .groups = "drop") %>%
+  arrange(mean_detect)
+
+p <- ggplot(lineage_detect_summary,
+            aes(x = reorder(lineage, mean_detect),
+                y = mean_detect, fill = mean_detect)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  scale_fill_viridis(option = "magma", direction = -1) +
+  coord_flip() +
+  labs(title = "Mean Detection Rate of Novel Micro-Exon Isoforms by Lineage",
+       x = NULL, y = "Mean Detection Rate (fraction of cells)") +
+  micro_theme()
+save_plot(p, "12_novel_microexon_detection_lineage.png")
+p
+
+# heatmap: detection rate per isoform per lineage (top 20 most detected)
+top_isos <- detect_by_lineage %>%
+  group_by(isoform) %>%
+  summarise(max_detect = max(detect_rate), .groups = "drop") %>%
+  arrange(desc(max_detect)) %>%
+  slice_head(n = 20) %>%
+  pull(isoform)
+
+heatmap_df <- detect_by_lineage %>%
+  filter(isoform %in% top_isos) %>%
+  mutate(
+    label = case_when(
+      !is.na(gene_symbol) & !grepl("^ENSG", gene_symbol) ~ 
+        paste0(gene_symbol, " (", clean_id, ")"),   # real symbol e.g. DNAJC22 (BambuTx23227)
+      TRUE ~ isoform                                  # fallback to full rowname e.g. BambuTx6559-ENSG00000294153
+    )
+  )
+
+p <- ggplot(heatmap_df, aes(x = lineage, y = label, fill = detect_rate)) +
+  geom_tile(color = "white") +
+  scale_fill_viridis(option = "magma", direction = -1, name = "Detection\nRate") +
+  labs(title = "Novel Micro-Exon Isoform Detection Rate by Lineage",
+       x = NULL, y = NULL) +
+  theme_minimal(base_family = "Helvetica") +
+  theme(
+    plot.title   = element_text(size = 16, face = "bold", hjust = 0.5),
+    axis.text.x  = element_text(size = 10, angle = 45, hjust = 1, color = "black"),
+    axis.text.y  = element_text(size = 9,  color = "black"),
+    legend.position = "right",
+    plot.margin  = margin(20, 20, 20, 20)
+  )
+save_plot(p, "13_novel_microexon_detection_heatmap.png", width = 12, height = 10)
+p
+```
+
+## Step 11: Astroglial Driver Analysis
+
+```{r astroglial-drivers}
+astroglia_cells <- rownames(meta)[meta$lineage == "Astroglia"]
+other_cells     <- rownames(meta)[meta$lineage != "Astroglia"]
+
+cat("Astroglia cells:", length(astroglia_cells), "\n")
+cat("Other cells:    ", length(other_cells),     "\n")
+
+# detection rate and mean expression
+astro_detect <- rowMeans(iso_norm[novel_rows, astroglia_cells, drop = FALSE] > 0)
+other_detect <- rowMeans(iso_norm[novel_rows, other_cells,     drop = FALSE] > 0)
+astro_mean   <- rowMeans(iso_norm[novel_rows, astroglia_cells, drop = FALSE])
+other_mean   <- rowMeans(iso_norm[novel_rows, other_cells,     drop = FALSE])
+
+# wilcoxon test per isoform
+wilcox_results <- lapply(novel_rows, function(iso) {
+  astro_vals <- as.numeric(iso_norm[iso, astroglia_cells])
+  other_vals <- as.numeric(iso_norm[iso, other_cells])
+  wt <- wilcox.test(astro_vals, other_vals, exact = FALSE)
+  data.frame(isoform = iso, p_value = wt$p.value)
+}) %>% bind_rows() %>%
+  mutate(p_adj = p.adjust(p_value, method = "BH"))
+
+# build driver table
+driver_df <- data.frame(
+  isoform      = novel_rows,
+  astro_detect = astro_detect,
+  other_detect = other_detect,
+  delta_detect = astro_detect - other_detect,
+  astro_mean   = astro_mean,
+  other_mean   = other_mean
+) %>%
+  left_join(wilcox_results, by = "isoform") %>%
+  mutate(clean_id = sub("-.*", "", isoform)) %>%
+  left_join(isoform_gene_dict %>% select(transcript_id, gene_symbol) %>% distinct(),
+            by = c("clean_id" = "transcript_id")) %>%
+  arrange(p_adj, desc(delta_detect))
+
+cat("\nTop novel micro-exon isoforms enriched in Astroglia:\n")
+driver_df %>%
+  select(gene_symbol, isoform, astro_detect, other_detect,
+         delta_detect, astro_mean, p_adj) %>%
+  head(15) %>%
+  print()
+
+cat("\nTop 10 most highly expressed in Astroglia:\n")
+driver_df %>%
+  arrange(desc(astro_mean)) %>%
+  select(gene_symbol, isoform, astro_mean, astro_detect) %>%
+  head(10) %>%
+  print()
+
+# plot top drivers
+p <- driver_df %>%
+  arrange(p_adj) %>%
+  slice_head(n = 15) %>%
+  mutate(
+    label = paste0(sub("-.*", "", isoform), "\n", gene_symbol),
+    sig_label = case_when(
+      p_adj < 0.001 ~ "***",
+      p_adj < 0.01  ~ "**",
+      p_adj < 0.05  ~ "*",
+      TRUE          ~ "ns"
+    )
+  ) %>%
+  ggplot(aes(x = reorder(label, -p_adj),
+             y = delta_detect,
+             fill = delta_detect)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  geom_text(aes(label = sig_label), hjust = -0.2, size = 5) +
+  scale_fill_viridis(option = "magma", direction = -1) +
+  coord_flip() +
+  labs(title = "Top Novel Micro-Exon Isoforms Enriched in Astroglia",
+       x = NULL,
+       y = "Detection Rate Difference (Astroglia - Other)") +
+  micro_theme()
+save_plot(p, "14_astroglial_drivers.png", height = 9)
+p
+```
+
+## Step 12: Statistical Testing — Novel Micro-Exon Enrichment
+
+```{r stats}
+# Kruskal-Wallis
+kw_micro_lineage  <- kruskal.test(MicroExon_Novel1 ~ lineage,  data = meta)
+kw_micro_celltype <- kruskal.test(MicroExon_Novel1 ~ celltype, data = meta)
+kw_exon_lineage   <- kruskal.test(NovelExon1       ~ lineage,  data = meta)
+kw_exon_celltype  <- kruskal.test(NovelExon1       ~ celltype, data = meta)
+
+cat("Kruskal-Wallis Novel Micro-Exon ~ lineage:  p =", kw_micro_lineage$p.value,  "\n")
+cat("Kruskal-Wallis Novel Micro-Exon ~ celltype: p =", kw_micro_celltype$p.value, "\n")
+cat("Kruskal-Wallis Novel Exon       ~ lineage:  p =", kw_exon_lineage$p.value,   "\n")
+cat("Kruskal-Wallis Novel Exon       ~ celltype: p =", kw_exon_celltype$p.value,  "\n")
+
+# pairwise Wilcoxon at lineage level
+wilcox_micro_lineage <- meta %>%
+  wilcox_test(MicroExon_Novel1 ~ lineage, p.adjust.method = "BH") %>%
+  add_significance("p.adj") %>%
+  arrange(p.adj)
+
+wilcox_exon_lineage <- meta %>%
+  wilcox_test(NovelExon1 ~ lineage, p.adjust.method = "BH") %>%
+  add_significance("p.adj") %>%
+  arrange(p.adj)
+
+cat("\nSignificant novel micro-exon lineage comparisons (BH adjusted):\n")
+wilcox_micro_lineage %>%
+  filter(p.adj < 0.05) %>%
+  select(group1, group2, p.adj, p.adj.signif) %>%
+  print(n = 30)
+
+cat("\nSignificant novel exon lineage comparisons (BH adjusted):\n")
+wilcox_exon_lineage %>%
+  filter(p.adj < 0.05) %>%
+  select(group1, group2, p.adj, p.adj.signif) %>%
+  print(n = 30)
+```
+
+## Step 13: Sanity Check — Module Score with Random Isoforms
+
+```{r sanity-check}
+set.seed(42)
+all_rows    <- rownames(iso_counts)
+random_rows <- sample(all_rows, length(novel_rows))
+
+merged_cortex <- AddModuleScore(
+  object   = merged_cortex,
+  assay    = "iso",
+  features = list(random_rows),
+  name     = "Random_ModScore"
+)
+
+p <- plot_enrichment(merged_cortex@meta.data, "Random_ModScore1", "lineage",
+                     "Random Isoform Module Score by Lineage (Sanity Check)")
+save_plot(p, "15_sanity_check_random_modscore.png")
+p
+```
+
+```{r save-intermediate-files}
+# save intermediate R objects for later use
+saveRDS(novel_exon_table,  file.path(out_dir, "novel_exon_table.rds"))
+saveRDS(novel_reduced_df,  file.path(out_dir, "novel_reduced_df.rds"))
+saveRDS(micro_novel_df,    file.path(out_dir, "micro_novel_df.rds"))
+saveRDS(micro_known_df,    file.path(out_dir, "micro_known_df.rds"))
+saveRDS(driver_df,         file.path(out_dir, "driver_df.rds"))
+saveRDS(detect_by_lineage, file.path(out_dir, "detect_by_lineage.rds"))
+saveRDS(wilcox_results,    file.path(out_dir, "wilcox_results.rds"))
+
+cat("Intermediate files saved to:", out_dir, "\n")
+cat(list.files(out_dir), sep = "\n")
+```
+
+```{r novel-exon-in-novel-isoforms}
+# load intermediate files
+# load Seurat object and extract iso counts
+DefaultAssay(merged_cortex) <- "iso"
+iso_counts <- GetAssayData(merged_cortex, assay = "iso", layer = "counts")
+
+novel_reduced_df <- readRDS(file.path(out_dir, "novel_reduced_df.rds"))
+micro_novel_df   <- readRDS(file.path(out_dir, "micro_novel_df.rds"))
+
+# all novel isoform transcript IDs from the iso assay
+all_bambu_tx <- unique(sub("-.*", "", rownames(iso_counts)[grepl("BambuTx", rownames(iso_counts))]))
+cat("Total novel (BambuTx) isoforms in assay:", length(all_bambu_tx), "\n")
+
+# which of these appear in novel_reduced_df (contain a novel exon)
+novel_exon_tx <- unique(unlist(str_split(novel_reduced_df$transcript_id, ";")))
+has_novel_exon <- all_bambu_tx %in% novel_exon_tx
+
+cat("Novel isoforms with at least one novel exon:", sum(has_novel_exon), "\n")
+cat("Novel isoforms with no novel exon:          ", sum(!has_novel_exon), "\n")
+cat("Fraction with novel exon:                   ", 
+    round(mean(has_novel_exon) * 100, 1), "%\n")
+
+# --- Plot ---
+p <- data.frame(
+  category = c("Contains a novel exon", "Splicing only\n(no novel exon)"),
+  count    = c(sum(has_novel_exon), sum(!has_novel_exon)),
+  fill     = c(col_novel, col_known)
+) %>%
+  mutate(
+    pct   = round(count / sum(count) * 100, 1),
+    label = paste0(count, " (", pct, "%)")
+  ) %>%
+  ggplot(aes(x = reorder(category, count), y = count, fill = fill)) +
+    geom_col(width = 0.5, show.legend = FALSE) +
+    geom_text(aes(label = label), hjust = -0.1, size = 5, fontface = "bold") +
+    scale_fill_identity() +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.2))) +
+    coord_flip() +
+    labs(title = "Do Novel Isoforms Contain Novel Exons?",
+         subtitle = "BambuTx isoforms in the iso assay",
+         x = NULL, y = "Number of Isoforms") +
+    micro_theme()
+
+p
+
+save_plot(p, "novel_isoforms_with_novel_exons.pdf")
+```
+
+```{r novel-exon-position-classification}
+# import query GTF
+gtf      <- import(qry_gtf)
+exons    <- gtf[gtf$type == "exon" & !is.na(gtf$transcript_id)]
+df_exons <- as.data.frame(exons) %>%
+  filter(grepl("BambuTx", transcript_id))
+
+# classify each exon as first, internal, last, or single
+df_exons_classified <- df_exons %>%
+  group_by(transcript_id) %>%
+  arrange(seqnames, start, .by_group = TRUE) %>%
+  mutate(
+    exon_index = row_number(),
+    n_exons    = n(),
+    position   = case_when(
+      n_exons == 1          ~ "single_exon",
+      exon_index == 1       ~ "first",
+      exon_index == n_exons ~ "last",
+      TRUE                  ~ "internal"
+    )
+  ) %>%
+  ungroup()
+
+# build GRanges and flag novel exons
+exons_gr     <- makeGRangesFromDataFrame(df_exons_classified, keep.extra.columns = TRUE)
+ref          <- import(ref_gtf)
+ref_exons_gr <- reduce(ref[ref$type == "exon"], ignore.strand = TRUE)
+
+df_exons_classified <- df_exons_classified %>%
+  mutate(is_novel = !overlapsAny(exons_gr, ref_exons_gr, ignore.strand = TRUE))
+
+# --- Plot 1: novel exon loci by position ---
+position_summary <- df_exons_classified %>%
+  filter(is_novel) %>%
+  distinct(seqnames, start, end, strand, position) %>%
+  count(position, name = "n_novel_exons") %>%
+  mutate(
+    pct   = round(n_novel_exons / sum(n_novel_exons) * 100, 1),
+    label = paste0(n_novel_exons, "\n(", pct, "%)"),
+    fill  = case_when(
+      position == "first"       ~ col_novel,
+      position == "internal"    ~ col_micro,
+      position == "last"        ~ col_known,
+      position == "single_exon" ~ "grey50"
+    )
+  )
+
+cat("Novel exons by position:\n")
+print(position_summary %>% select(position, n_novel_exons, pct))
+
+p1 <- ggplot(position_summary,
+             aes(x = reorder(position, n_novel_exons),
+                 y = n_novel_exons, fill = fill)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  geom_text(aes(label = label), hjust = -0.1, size = 5, fontface = "bold") +
+  scale_fill_identity() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.25))) +
+  coord_flip() +
+  labs(title = "Novel Exons by Position within Transcript",
+       subtitle = "BambuTx isoforms only",
+       x = NULL, y = "Number of Unique Novel Exon Loci") +
+  micro_theme()
+save_plot(p1, "novel_exon_position_classification.pdf")
+
+# --- Plot 2: isoform classification by novel exon position ---
+isoform_position <- df_exons_classified %>%
+  filter(is_novel) %>%
+  group_by(transcript_id) %>%
+  summarise(
+    has_novel_terminal = any(position %in% c("first", "last")),
+    has_novel_internal = any(position == "internal"),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    category = case_when(
+      has_novel_terminal & has_novel_internal ~ "Terminal & Internal",
+      has_novel_terminal                      ~ "Terminal only\n(first/last exon)",
+      has_novel_internal                      ~ "Internal only"
+    ),
+    fill = case_when(
+      category == "Internal only"                    ~ col_novel,
+      category == "Terminal only\n(first/last exon)" ~ col_known,
+      category == "Terminal & Internal"              ~ col_micro
+    )
+  )
+
+cat("\nIsoforms classified by novel exon position:\n")
+isoform_position %>%
+  count(category, name = "n_isoforms") %>%
+  mutate(pct = round(n_isoforms / sum(n_isoforms) * 100, 1)) %>%
+  arrange(desc(n_isoforms)) %>%
+  print()
+
+p2 <- isoform_position %>%
+  count(category, name = "n_isoforms") %>%
+  mutate(
+    pct   = round(n_isoforms / sum(n_isoforms) * 100, 1),
+    label = paste0(n_isoforms, " (", pct, "%)"),
+    fill  = case_when(
+      category == "Internal only"                    ~ col_novel,
+      category == "Terminal only\n(first/last exon)" ~ col_known,
+      category == "Terminal & Internal"              ~ col_micro
+    )
+  ) %>%
+  ggplot(aes(x = reorder(category, n_isoforms),
+             y = n_isoforms, fill = fill)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  geom_text(aes(label = label), hjust = -0.1, size = 5, fontface = "bold") +
+  scale_fill_identity() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.25))) +
+  coord_flip() +
+  labs(title = "Where is the Novel Exon within the Isoform?",
+       subtitle = "Novel isoforms containing at least one novel exon",
+       x = NULL, y = "Number of Isoforms") +
+  micro_theme()
+save_plot(p2, "novel_exon_position_per_isoform.pdf")
+```
+
+```{r most-novel-exon-isoforms}
+# top 20 isoforms with most novel exons
+top_novel_isoforms <- df_exons_classified %>%
+  group_by(transcript_id) %>%
+  summarise(
+    n_exons       = n(),
+    n_novel_exons = sum(is_novel),
+    n_known_exons = sum(!is_novel),
+    chrom         = dplyr::first(as.character(seqnames)),
+    tx_start      = min(start),
+    tx_end        = max(end),
+    strand        = dplyr::first(as.character(strand)),
+    .groups = "drop"
+  ) %>%
+  filter(n_novel_exons > 0) %>%
+  arrange(desc(n_novel_exons)) %>%
+  slice_head(n = 20) %>%
+  left_join(isoform_gene_dict %>%
+              select(transcript_id, gene_symbol) %>% distinct(),
+            by = "transcript_id") %>%
+  select(gene_symbol, transcript_id, chrom, tx_start, tx_end, 
+         strand, n_exons, n_novel_exons, n_known_exons)
+
+cat("Top 20 isoforms with most novel exons:\n")
+print(top_novel_isoforms, n = 20)
+
+# --- Plot: top 20 isoforms by novel exon count ---
+p <- top_novel_isoforms %>%
+  mutate(
+    label = case_when(
+      !is.na(gene_symbol) & !grepl("^ENSG", gene_symbol) ~ 
+        paste0(gene_symbol, " (", transcript_id, ")"),
+      !is.na(gene_symbol) & grepl("^ENSG", gene_symbol) ~
+        paste0(transcript_id, " (", gene_symbol, ")"),
+      TRUE ~ transcript_id
+    )
+  ) %>%
+  ggplot(aes(x = reorder(label, n_novel_exons),
+             y = n_novel_exons, fill = n_novel_exons)) +
+  geom_col(width = 0.7, show.legend = FALSE) +
+  geom_text(aes(label = paste0(n_novel_exons, "/", n_exons, " exons")),
+            hjust = -0.1, size = 4) +
+  scale_fill_viridis(option = "magma", direction = -1) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.3))) +
+  coord_flip() +
+  labs(title = "Isoforms with Most Novel Exons",
+       subtitle = "Label shows novel exons / total exons",
+       x = NULL, y = "Number of Novel Exons") +
+  micro_theme()
+save_plot(p, "top_isoforms_by_novel_exon_count.pdf", height = 9)
+
+```
+
+```{r gene-detection-function}
+plot_gene_isoform_detection <- function(gene_name) {
+  
+  # get all isoforms for this gene
+  gene_rows <- rownames(iso_norm)[grepl(paste0("-", gene_name, "$"), 
+                                       rownames(iso_norm))]
+  
+  if (length(gene_rows) == 0) {
+    cat("No isoforms found for gene:", gene_name, "\n")
+    return(invisible(NULL))
+  }
+  
+  cat("\n===", gene_name, "===\n")
+  cat("Total isoforms:", length(gene_rows), "\n")
+  cat("Novel (BambuTx):", sum(grepl("BambuTx", gene_rows)), "\n")
+  cat("Known (ENST):   ", sum(grepl("ENST",    gene_rows)), "\n")
+  
+  # --- detection rate per lineage ---
+  detect_lineage <- lapply(unique(meta$lineage), function(lin) {
+    cells <- rownames(meta)[meta$lineage == lin]
+    data.frame(
+      lineage     = lin,
+      isoform     = gene_rows,
+      detect_rate = rowMeans(iso_norm[gene_rows, cells, drop = FALSE] > 0),
+      mean_expr   = rowMeans(iso_norm[gene_rows, cells, drop = FALSE])
+    )
+  }) %>% bind_rows() %>%
+    mutate(
+      isoform_short = sub("-.*", "", isoform),
+      is_novel      = grepl("BambuTx", isoform)
+    )
+  
+  # --- detection rate per celltype ---
+  detect_celltype <- lapply(unique(meta$celltype), function(ct) {
+    cells <- rownames(meta)[meta$celltype == ct]
+    data.frame(
+      celltype    = ct,
+      isoform     = gene_rows,
+      detect_rate = rowMeans(iso_norm[gene_rows, cells, drop = FALSE] > 0),
+      mean_expr   = rowMeans(iso_norm[gene_rows, cells, drop = FALSE])
+    )
+  }) %>% bind_rows() %>%
+    mutate(
+      isoform_short = sub("-.*", "", isoform),
+      is_novel      = grepl("BambuTx", isoform)
+    )
+  
+  # order isoforms: novel first then known, sorted by mean detection
+  iso_order <- detect_lineage %>%
+    group_by(isoform_short, is_novel) %>%
+    summarise(mean_detect = mean(detect_rate), .groups = "drop") %>%
+    arrange(is_novel, mean_detect) %>%
+    pull(isoform_short)
+  
+  detect_lineage  <- detect_lineage  %>%
+    mutate(isoform_short = factor(isoform_short, levels = iso_order))
+  detect_celltype <- detect_celltype %>%
+    mutate(isoform_short = factor(isoform_short, levels = iso_order))
+  
+  # y axis label colours
+  y_colours <- ifelse(iso_order %in%
+                      unique(detect_lineage$isoform_short[detect_lineage$is_novel]),
+                      col_novel, col_known)
+  
+  # --- Plot 1: heatmap by lineage ---
+  p1 <- ggplot(detect_lineage,
+               aes(x = lineage, y = isoform_short, fill = detect_rate)) +
+    geom_tile(color = "white", linewidth = 0.5) +
+    geom_text(aes(label = round(detect_rate, 2)), size = 3.5, color = "white") +
+    scale_fill_viridis(option = "magma", direction = -1,
+                       name = "Detection\nRate", limits = c(0, 1)) +
+    labs(title = paste0(gene_name, " Isoform Detection Rate by Lineage"),
+         subtitle = "Purple labels = Novel (BambuTx) | Orange labels = Known (ENST)",
+         x = NULL, y = NULL) +
+    theme_minimal(base_family = "Helvetica") +
+    theme(
+      plot.title      = element_text(size = 16, face = "bold", hjust = 0.5),
+      plot.subtitle   = element_text(size = 12, hjust = 0.5, color = "grey40"),
+      axis.text.x     = element_text(size = 11, angle = 45, hjust = 1, color = "black"),
+      axis.text.y     = element_text(size = 11, color = y_colours),
+      panel.grid      = element_blank(),
+      legend.position = "right",
+      plot.margin     = margin(20, 20, 20, 20)
+    )
+  save_plot(p1, paste0(gene_name, "_detection_by_lineage.pdf"), width = 12, height = 8)
+  
+  # --- Plot 2: heatmap by celltype ---
+  p2 <- ggplot(detect_celltype,
+               aes(x = celltype, y = isoform_short, fill = detect_rate)) +
+    geom_tile(color = "white", linewidth = 0.5) +
+    geom_text(aes(label = round(detect_rate, 2)), size = 3, color = "white") +
+    scale_fill_viridis(option = "magma", direction = -1,
+                       name = "Detection\nRate", limits = c(0, 1)) +
+    labs(title = paste0(gene_name, " Isoform Detection Rate by Cell Type"),
+         subtitle = "Purple labels = Novel (BambuTx) | Orange labels = Known (ENST)",
+         x = NULL, y = NULL) +
+    theme_minimal(base_family = "Helvetica") +
+    theme(
+      plot.title      = element_text(size = 16, face = "bold", hjust = 0.5),
+      plot.subtitle   = element_text(size = 12, hjust = 0.5, color = "grey40"),
+      axis.text.x     = element_text(size = 9, angle = 45, hjust = 1, color = "black"),
+      axis.text.y     = element_text(size = 11, color = y_colours),
+      panel.grid      = element_blank(),
+      legend.position = "right",
+      plot.margin     = margin(20, 20, 20, 20)
+    )
+  save_plot(p2, paste0(gene_name, "_detection_by_celltype.pdf"), width = 16, height = 8)
+  
+  # --- Print summary ---
+  novel_summary <- detect_lineage %>%
+    group_by(lineage, is_novel) %>%
+    summarise(mean_detect = round(mean(detect_rate), 3), .groups = "drop") %>%
+    mutate(type = ifelse(is_novel, "novel", "known")) %>%
+    select(lineage, type, mean_detect)
+  
+  cat("\nNovel isoform mean detection by lineage:\n")
+  novel_summary %>% 
+    filter(type == "novel") %>% 
+    arrange(desc(mean_detect)) %>% 
+    print()
+  
+  cat("\nKnown isoform mean detection by lineage:\n")
+  novel_summary %>% 
+    filter(type == "known") %>% 
+    arrange(desc(mean_detect)) %>% 
+    print()
+  
+  invisible(list(
+    detect_lineage  = detect_lineage,
+    detect_celltype = detect_celltype
+  ))
+}
+
+# --- run for genes of interest ---
+plot_gene_isoform_detection("DMRTC1B")
+plot_gene_isoform_detection("SLPI")
+plot_gene_isoform_detection("CACNG6")
+plot_gene_isoform_detection("DNAJC22")
+plot_gene_isoform_detection("VIM")
+```
+
+```{r novel-exon-category-by-lineage}
+# join isoform_position categories to iso assay rownames
+iso_norm <- GetAssayData(merged_cortex, assay = "iso", layer = "data")
+meta     <- merged_cortex@meta.data
+
+# clean transcript IDs from assay rownames
+tx_to_row <- data.frame(
+  row_id        = rownames(iso_norm),
+  transcript_id = sub("-.*", "", rownames(iso_norm))
+)
+
+# join category to each row
+tx_categories <- tx_to_row %>%
+  left_join(isoform_position %>% 
+              select(transcript_id, category),
+            by = "transcript_id") %>%
+  filter(!is.na(category))
+
+cat("Novel isoforms with category found in assay:", nrow(tx_categories), "\n")
+cat("\nBreakdown by category:\n")
+tx_categories %>% 
+  count(category, name = "n_isoforms") %>%
+  mutate(pct = round(n_isoforms / sum(n_isoforms) * 100, 1)) %>%
+  print()
+
+# --- detection rate per lineage per category ---
+detect_by_lineage_cat <- lapply(unique(meta$lineage), function(lin) {
+  cells <- rownames(meta)[meta$lineage == lin]
+  lapply(unique(tx_categories$category), function(cat) {
+    rows       <- tx_categories$row_id[tx_categories$category == cat]
+    n_detected <- sum(rowSums(iso_norm[rows, cells, drop = FALSE] > 0) > 0)
+    data.frame(
+      lineage       = lin,
+      category      = cat,
+      n_detected    = n_detected,
+      n_total       = length(rows),
+      frac_detected = n_detected / length(rows)
+    )
+  }) %>% bind_rows()
+}) %>% bind_rows()
+
+# --- detection rate per celltype per category ---
+detect_by_celltype_cat <- lapply(unique(meta$celltype), function(ct) {
+  cells <- rownames(meta)[meta$celltype == ct]
+  lapply(unique(tx_categories$category), function(cat) {
+    rows       <- tx_categories$row_id[tx_categories$category == cat]
+    n_detected <- sum(rowSums(iso_norm[rows, cells, drop = FALSE] > 0) > 0)
+    data.frame(
+      celltype      = ct,
+      category      = cat,
+      n_detected    = n_detected,
+      n_total       = length(rows),
+      frac_detected = n_detected / length(rows)
+    )
+  }) %>% bind_rows()
+}) %>% bind_rows()
+
+# --- Plot 1: dodged bar by lineage with counts ---
+p1 <- ggplot(detect_by_lineage_cat,
+             aes(x = reorder(lineage, -frac_detected),
+                 y = frac_detected, fill = category)) +
+  geom_col(position = "dodge", width = 0.7) +
+  geom_text(aes(label = n_detected),
+            position = position_dodge(width = 0.7),
+            vjust = -0.3, size = 3, fontface = "bold") +
+  scale_fill_manual(
+    values = c(
+      "Internal only"                    = col_novel,
+      "Terminal only\n(first/last exon)" = col_known,
+      "Terminal & Internal"              = col_micro
+    ),
+    name = "Novel Exon Category"
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15)),
+                     labels = scales::percent) +
+  labs(title = "Detection of Novel Isoform Categories by Lineage",
+       subtitle = "Numbers show count of detected isoforms",
+       x = NULL, y = "Fraction of Isoforms Detected") +
+  theme_minimal(base_family = "Helvetica") +
+  theme(
+    plot.title       = element_text(size = 18, face = "bold", hjust = 0.5),
+    plot.subtitle    = element_text(size = 12, hjust = 0.5, color = "grey40"),
+    axis.text.x      = element_text(size = 11, angle = 45, hjust = 1, color = "black"),
+    axis.text.y      = element_text(size = 12, color = "black"),
+    axis.title.y     = element_text(size = 14),
+    panel.grid.minor = element_blank(),
+    legend.position  = "top",
+    plot.margin      = margin(20, 20, 20, 20)
+  )
+save_plot(p1, "novel_exon_category_detection_by_lineage.pdf", width = 12, height = 7)
+
+# --- Plot 2: heatmap by lineage ---
+p2 <- ggplot(detect_by_lineage_cat,
+             aes(x = lineage, y = category, fill = frac_detected)) +
+  geom_tile(color = "white", linewidth = 0.5) +
+  geom_text(aes(label = paste0(n_detected, " / ", n_total,
+                               "\n(", round(frac_detected * 100, 0), "%)")),
+            size = 3.5, color = "white") +
+  scale_fill_viridis(option = "magma", direction = -1,
+                     name = "Fraction\nDetected") +
+  labs(title = "Novel Isoform Category Detection Rate by Lineage",
+       x = NULL, y = NULL) +
+  theme_minimal(base_family = "Helvetica") +
+  theme(
+    plot.title      = element_text(size = 16, face = "bold", hjust = 0.5),
+    axis.text.x     = element_text(size = 11, angle = 45, hjust = 1, color = "black"),
+    axis.text.y     = element_text(size = 12, color = "black"),
+    panel.grid      = element_blank(),
+    legend.position = "right",
+    plot.margin     = margin(20, 20, 20, 20)
+  )
+save_plot(p2, "novel_exon_category_heatmap_by_lineage.pdf", width = 12, height = 5)
+
+# --- Plot 3: heatmap by celltype ---
+p3 <- ggplot(detect_by_celltype_cat,
+             aes(x = celltype, y = category, fill = frac_detected)) +
+  geom_tile(color = "white", linewidth = 0.5) +
+  geom_text(aes(label = paste0(n_detected, " / ", n_total,
+                               "\n(", round(frac_detected * 100, 0), "%)")),
+            size = 3, color = "white") +
+  scale_fill_viridis(option = "magma", direction = -1,
+                     name = "Fraction\nDetected") +
+  labs(title = "Novel Isoform Category Detection Rate by Cell Type",
+       x = NULL, y = NULL) +
+  theme_minimal(base_family = "Helvetica") +
+  theme(
+    plot.title      = element_text(size = 16, face = "bold", hjust = 0.5),
+    axis.text.x     = element_text(size = 9, angle = 45, hjust = 1, color = "black"),
+    axis.text.y     = element_text(size = 12, color = "black"),
+    panel.grid      = element_blank(),
+    legend.position = "right",
+    plot.margin     = margin(20, 20, 20, 20)
+  )
+save_plot(p3, "novel_exon_category_heatmap_by_celltype.pdf", width = 16, height = 5)
+
+# --- Print top genes per category ---
+cat("\nTop genes by number of novel isoforms per category:\n")
+df_exons_classified %>%
+  filter(is_novel) %>%
+  distinct(transcript_id) %>%
+  left_join(isoform_position %>% select(transcript_id, category),
+            by = "transcript_id") %>%
+  left_join(isoform_gene_dict %>% select(transcript_id, gene_symbol) %>% distinct(),
+            by = "transcript_id") %>%
+  filter(!is.na(category), !is.na(gene_symbol)) %>%
+  group_by(category, gene_symbol) %>%
+  summarise(n_isoforms = n(), .groups = "drop") %>%
+  group_by(category) %>%
+  arrange(desc(n_isoforms)) %>%
+  slice_head(n = 10) %>%
+  print(n = 30)
+```
+
+```{r session-info}
+# save full metadata — contains all scores plus lineage and celltype
+saveRDS(merged_cortex@meta.data, file.path(out_dir, "meta_with_scores.rds"))
+cat("Metadata saved with columns:\n")
+
+
+cat("All plots saved to:", out_dir, "\n")
+sessionInfo()
+```

@@ -1,0 +1,97 @@
+---
+title: "Data processing · Reads to counts"
+subtitle: "BLAZE barcodes · FLAMES v2 gene and isoform counts"
+---
+
+```{r}
+source("R/_common.R")
+s1 <- read_out("output/sups/Table_S1A_sample_QC_sequencing.csv")[organoid != "All"]
+dict <- read_out("output/isoform_gene_dict.csv")
+n_tx <- nrow(dict); bg <- dict[grepl("BambuGene", gene_id, fixed = TRUE)]
+n_iso <- n_tx - nrow(bg); n_novel_iso <- dict[grepl("^BambuTx", transcript_id) & !grepl("BambuGene", gene_id, fixed = TRUE) & !grepl("^unstranded", gene_id), .N]
+n_unstr <- dict[grepl("^unstranded", gene_id), uniqueN(gene_id)]
+```
+
+::: {.lead-in}
+Reads from each organoid were processed with FLAMES v2 as described in the Methods: BLAZE called cell barcodes (`r fmt(sum(s1$barcodes_called_by_BLAZE))` across the eight organoids), reads were aligned to GRCh38, Bambu identified isoforms against GENCODE v47, and genes and isoforms were counted per cell. Everything downstream starts from the count tables on this page: gene counts for GENCODE genes, and isoform counts for `r fmt(n_iso)` isoforms.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+FLAMES v2 was run outside this project, as described in the Methods. Its outputs go in `data/flames_output/` (settings: `config_file_3383943.json`); the files used here were copied into the project:
+
+| Files | Path |
+|---|---|
+| BLAZE summary, knee plot and saturation curve per organoid | `data/blaze_outs/org_<organoid>/` |
+| Gene counts per organoid (GENCODE gene IDs; gene symbols) | `data/gene_counts/org_<organoid>_gene_count.csv`, `…_gene_count_gene_symbol.csv` |
+| Isoform counts per organoid (oarfish matrices, in the FLAMES folder) | `data/flames_output/org_<organoid>.count.mtx`, `.barcodes.txt`, `.features.txt` |
+| Isoform annotation (Bambu, GENCODE v47) | `data/ref_files/isoform_annotated.gtf` |
+| Isoform to gene table (from the annotation) | `output/isoform_gene_dict.csv` |
+
+The gene-symbol tables were made from the FLAMES gene counts as in the [FLAMES v2 long-read single-cell tutorial](https://sefi196.github.io/FLAMESv2_LR_sc_tutorial).
+
+**Run order**: the isoform count tables are made by one notebook (below), `analysis/add_isoform_counts/make_isoform_count_matrix.qmd`, run from the project folder. Organoid names: org_1A, org_1B, org_3A, org_3B, org_3C, org_6A, org_6B, org_6C.
+:::
+
+## Reads and cell barcodes per organoid
+
+```{r}
+show_table(s1[, .(Organoid = organoid, Age = age, `Pass reads` = fmt(pass_reads), `% with barcode structure` = pct_reads_with_barcode_structure,
+                  `Barcodes called (BLAZE)` = fmt(barcodes_called_by_BLAZE), `% reads in called barcodes` = pct_reads_in_called_barcodes,
+                  `Sequencing saturation %` = sequencing_saturation_pct)])
+table_path("output/sups/Table_S1A_sample_QC_sequencing.csv")
+```
+
+## BLAZE: knee plots and saturation curves
+
+The knee plot ranks barcodes by reads; BLAZE keeps those above the knee. The saturation curve shows how many new UMIs further sequencing would add.
+
+::: {.panel-tabset}
+```{r}
+#| results: asis
+for (s in c("1A", "1B", "3A", "3B", "3C", "6A", "6B", "6C")) {
+  d <- sprintf("data/blaze_outs/org_%s", s)
+  k <- png_copy(file.path(d, "knee_plot.png"), sprintf("blaze_knee_org_%s.png", s))
+  sat <- png_copy(file.path(d, sprintf("org_%s_saturation_curve.png", s)), sprintf("blaze_saturation_org_%s.png", s))
+  cat(sprintf("\n### %s\n\n", s))
+  cat(fig_html(c(k, sat), c(file.path(d, "knee_plot.png"), file.path(d, sprintf("org_%s_saturation_curve.png", s)))), "\n\n")
+  cat('::: {.callout-note collapse="true" icon="false"}\n## BLAZE summary\n\n```\n')
+  cat(readLines(fp(file.path(d, "summary.txt"))), sep = "\n")
+  cat("\n```\n\n", sprintf("File: `%s`\n\n", file.path(d, "summary.txt")), ":::\n\n", sep = "")
+}
+```
+:::
+
+## Isoform count tables
+
+FLAMES writes one isoform count matrix per organoid (oarfish). The notebook below turns each into a table of isoforms × cells, with every isoform named `<transcript>_<gene symbol>`.
+
+::: {.callout-important icon="false"}
+## Novel genes
+Bambu reported `r fmt(n_tx)` transcripts. `r fmt(nrow(bg))` of them belong to `r fmt(uniqueN(bg$gene_id))` novel genes (`BambuGene…`), and these were **left out** of the isoform counts (`filter_bambu_Genes = TRUE` in the function below). This leaves `r fmt(n_iso)` isoforms: GENCODE isoforms, `r fmt(n_novel_iso)` novel isoforms of annotated genes (`BambuTx…`; 56 of them in mitochondrial genes, removed later, see [Isoform assay and final objects](proc_final_objects.qmd)), and `r n_unstr` transcripts of unstranded novel genes (`unstranded.Gene…`), which have isoform counts but no gene-level counts. Gene-level counts cover GENCODE genes only.
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · make_isoform_count_matrix.qmd and process_oarfish_files_to_counts_matrix.R
+```{r}
+files_table(
+  script = "analysis/add_isoform_counts/make_isoform_count_matrix.qmd",
+  run = "quarto render analysis/add_isoform_counts/make_isoform_count_matrix.qmd --execute   # or run its chunks in R",
+  reads = c("data/flames_output/org_1A.count.mtx" = "FLAMES v2 (with .barcodes.txt, .features.txt; one set per organoid)",
+            "output/isoform_gene_dict.csv" = "isoform annotation", "code/process_oarfish_files_to_counts_matrix.R" = ""),
+  writes = "data/isoform_counts/gene_symbol_oarfish_org_1A_counts.csv",
+  time = "~10 min", note = "Shown for organoid 1A; one input set and one output table per organoid.")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/add_isoform_counts/make_isoform_count_matrix.qmd"
+#| code: !expr qmd_code("analysis/add_isoform_counts/make_isoform_count_matrix.qmd")
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "code/process_oarfish_files_to_counts_matrix.R"
+#| code: !expr script_code("code/process_oarfish_files_to_counts_matrix.R")
+```
+:::

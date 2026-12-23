@@ -1,0 +1,173 @@
+---
+title: "Figure 3 · Sister isoforms"
+subtitle: "Fig. 3E–I"
+---
+
+```{r}
+source("R/_common.R")
+RE  <- "output/uzquiano_label_transfer_no_mt_iso/tradseq_4lineage_all_isoforms/association_npoints6_reanalysis"
+SIS <- file.path(RE, "exploration/sister_isoforms"); XS <- file.path(RE, "exploration/scripts"); UPD <- "analysis/figures/fig3/updated"
+pr <- read_out(file.path(SIS, "49a_pair_structure_all_pairs.csv"))
+```
+
+::: {.lead-in}
+Sister isoforms are two isoforms of the same gene that both change along the same lineage. Of `r fmt(nrow(pr))` sister pairs, `r sprintf("%.0f%%", 100 * mean(pr$pair_type == "same-module"))` move together (same module) and `r fmt(sum(pr$divergent))` pairs in `r fmt(uniqueN(pr[divergent == TRUE, gene_symbol]))` genes diverge: the gene's isoform balance shifts along the lineage. Fig. 3F compares the structure of each class of pair with random sisters of the same genes; G–I show one same-module and two divergent pairs.
+:::
+
+::: {.callout-note collapse="true" icon="false"}
+## Before you start: data and run order
+Starting data: the tradeSeq fit and modules ([Isoforms along lineages](fig3_modules.qmd)) and the GENCODE v47 annotation. `<RE>` = `output/uzquiano_label_transfer_no_mt_iso/tradseq_4lineage_all_isoforms/association_npoints6_reanalysis`; `<XS>` = `<RE>/exploration/scripts`.
+
+| | Command | Makes |
+|---|---|---|
+| 1 | `Rscript <XS>/39_sister_isoform_master_table.R` | all sister pairs |
+| 2 | `Rscript <XS>/42_divergent_sister_set.R` | divergent pairs |
+| 3 | `Rscript <XS>/49_sister_structure_same_vs_cross.R`, then `60_sister_structure_8_features.R` | structure against chance |
+| 4 | `Rscript <XS>/62_fig3_results_numbers.R` | every number in the Fig. 3 text |
+| 5 | `Rscript analysis/figures/fig3/updated/build_fig3_assembly.R` | panels E–I (built at their sizes) and the page |
+:::
+
+## [3E]{.panel-tag} Sister pairs by class
+
+Each pair is same module, different module, or divergent. Divergent pairs are in different modules, their curves correlate at r < 0.5, and the ratio of their expression changes at least four-fold along the lineage (the less abundant sister reaching ≥ 0.1 fitted reads per cell).
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · 39_sister_isoform_master_table.R and 42_divergent_sister_set.R
+```{r}
+files_table(script = file.path(XS, "42_divergent_sister_set.R"),
+            run = "Rscript <XS>/39_sister_isoform_master_table.R\nRscript <XS>/42_divergent_sister_set.R")
+```
+::: {.panel-tabset}
+### 39 (all pairs)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<XS>/39_sister_isoform_master_table.R"
+#| code: !expr script_code(file.path(XS, "39_sister_isoform_master_table.R"))
+```
+### 42 (divergent pairs)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<XS>/42_divergent_sister_set.R"
+#| code: !expr script_code(file.path(XS, "42_divergent_sister_set.R"))
+```
+:::
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_panelE_sister_classes.R
+```{r}
+files_table(script = file.path(UPD, "build_panelE_sister_classes.R"), writes = file.path(UPD, "fig3_panelE_sister_classes.pdf"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_panelE_sister_classes.R"
+#| code: !expr script_code(file.path(UPD, "build_panelE_sister_classes.R"))
+```
+:::
+
+```{r}
+panel(file.path(UPD, "fig3_panelE_sister_classes.pdf"), width = 40)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · sister pairs by lineage
+```{r}
+cls <- function(d) data.frame(Pairs = fmt(nrow(d)), Genes = fmt(uniqueN(d$gene_symbol)), `Same module %` = round(100 * mean(d$pair_type == "same-module"), 1),
+                              `Divergent %` = round(100 * mean(d$divergent), 1), `Divergent pairs` = fmt(sum(d$divergent)),
+                              `Genes with divergent pairs` = fmt(uniqueN(d$gene_symbol[d$divergent])), check.names = FALSE)
+show_table(rbind(cbind(Lineage = c("CFuPN", "CPN", "Astroglia", "OPC"), do.call(rbind, lapply(c("CFuPN", "CPN", "Astroglia", "GlialPrec"), function(l) cls(pr[lineage == l])))),
+                 cbind(Lineage = "All", cls(pr))))
+table_path(file.path(SIS, "49a_pair_structure_all_pairs.csv"))
+```
+A pair is counted once in each lineage in which both isoforms change.
+:::
+
+## [3F]{.panel-tag} How sister pairs differ in structure
+
+Eight structural features of each pair (alternative TSS or 3′ end, > 50 nt apart; 5′ or 3′ UTR length, ≥ 50 nt; exon number; different protein; different protein or coding potential; productive versus NMD), compared with random sister pairs of the same genes: 95% CIs from 2,000 bootstraps over genes, Holm correction over 24 tests. Coding calls come from GENCODE v47; for novel isoforms, the first AUG opening ≥ 50 codons, with the 50-nt rule for NMD.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · 49_sister_structure_same_vs_cross.R and 60_sister_structure_8_features.R
+```{r}
+files_table(script = file.path(XS, "60_sister_structure_8_features.R"),
+            run = "Rscript <XS>/49_sister_structure_same_vs_cross.R\nRscript <XS>/60_sister_structure_8_features.R",
+            writes = c(file.path(SIS, "49a_pair_structure_all_pairs.csv"), file.path(SIS, "60b_structure_vs_chance_8.csv")))
+```
+::: {.panel-tabset}
+### 49
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<XS>/49_sister_structure_same_vs_cross.R"
+#| code: !expr script_code(file.path(XS, "49_sister_structure_same_vs_cross.R"))
+```
+### 60
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<XS>/60_sister_structure_8_features.R"
+#| code: !expr script_code(file.path(XS, "60_sister_structure_8_features.R"))
+```
+:::
+:::
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_panelF_structure_consequences.R
+```{r}
+files_table(script = file.path(UPD, "build_panelF_structure_consequences.R"), writes = file.path(UPD, "fig3_panelF_structure_consequences.pdf"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_panelF_structure_consequences.R"
+#| code: !expr script_code(file.path(UPD, "build_panelF_structure_consequences.R"))
+```
+:::
+
+```{r}
+panel(file.path(UPD, "fig3_panelF_structure_consequences.pdf"), width = 65)
+```
+
+::: {.callout-note collapse="true" icon="false"}
+## Results · structure against random sister pairs
+```{r}
+sc <- read_out(file.path(SIS, "60b_structure_vs_chance_8.csv"))
+show_table(sc[, .(Class = group, Feature = label, Pairs = fmt(n_pairs), `Observed %` = round(observed_pct, 1), `Random sisters %` = round(expected_pct, 1),
+                  `Difference (pp)` = sprintf("%.1f (%.1f to %.1f)", effect_pp, ci_lo, ci_hi), `Holm P` = fmt_p(p_holm))])
+table_path(file.path(SIS, "60b_structure_vs_chance_8.csv"))
+```
+:::
+
+## [3G–I]{.panel-tag} Three sister pairs
+
+Isoform structures over the fitted tradeSeq curves, with observed expression in pseudotime bins underneath (mean ± 95% CI; dotted = the gene). G: *HMGB1* in CPN, a same-module trio encoding the same protein. H: *GPM6A* in CFuPN, divergent; the two isoforms use different first exons. I: *SRI* in astroglia, divergent; *SRI-203* lacks EF-hand 3.
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · build_panelG_isoform_examples.R
+```{r}
+files_table(script = file.path(UPD, "build_panelG_isoform_examples.R"), writes = file.path(UPD, "fig3_panelG_isoform_examples.pdf"))
+```
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "analysis/figures/fig3/updated/build_panelG_isoform_examples.R"
+#| code: !expr script_code(file.path(UPD, "build_panelG_isoform_examples.R"))
+```
+:::
+
+```{r}
+panel(file.path(UPD, "fig3_panelG_isoform_examples.pdf"))
+```
+
+::: {.callout-tip collapse="true" icon="false"}
+## Code · 62_fig3_results_numbers.R (the numbers in the Figure 3 text)
+```{r}
+#| eval: false
+#| echo: true
+#| filename: "<XS>/62_fig3_results_numbers.R"
+#| code: !expr script_code(file.path(XS, "62_fig3_results_numbers.R"))
+```
+:::

@@ -1,0 +1,145 @@
+project:
+  type: website
+  output-dir: docs
+
+website:
+  title: "Cortical organoid isoform atlas"
+  page-navigation: true
+
+  navbar:
+    background: dark
+    right:
+      - icon: github
+        href: https://github.com/Sefi196/Cortical_Organoid_scLR_Isoforms
+        aria-label: "Code on GitHub"
+    left:
+      - href: index.qmd
+        text: "Home"
+      - text: "Data processing"
+        menu:
+          - href: proc_reads_to_counts.qmd
+            text: "Reads to counts (BLAZE, FLAMES)"
+          - href: proc_qc.qmd
+            text: "Quality control"
+          - href: proc_integration.qmd
+            text: "Integration"
+          - href: proc_annotation.qmd
+            text: "Clustering and annotation"
+          - href: proc_final_objects.qmd
+            text: "Isoform assay and final objects"
+      - text: "Figure 1"
+        menu:
+          - href: fig1_cell_types.qmd
+            text: "Cell types at each time point"
+          - href: fig1_replicates.qmd
+            text: "Replicate organoids"
+          - href: fig1_published_data.qmd
+            text: "Comparison with published data"
+          - href: fig1_sequencing.qmd
+            text: "Sequencing depth and detection"
+      - text: "Figure 2"
+        menu:
+          - href: fig2_landscape.qmd
+            text: "Genes, isoforms and novel isoforms"
+          - href: fig2_markers.qmd
+            text: "Markers at gene and isoform level"
+          - href: fig2_differences.qmd
+            text: "DGE, DTE and DTU"
+      - text: "Figure 3"
+        menu:
+          - href: fig3_tree.qmd
+            text: "Cells on the reference tree"
+          - href: fig3_modules.qmd
+            text: "Isoforms along lineages"
+          - href: fig3_sisters.qmd
+            text: "Sister isoforms"
+      - text: "Figure 4"
+        menu:
+          - href: fig4_specificity.qmd
+            text: "Relative specificity"
+          - href: fig4_examples.qmd
+            text: "Examples"
+      - text: "Figure 5"
+        menu:
+          - href: fig5_atlas.qmd
+            text: "Risk isoforms in the atlas"
+          - href: fig5_scdrs.qmd
+            text: "Disorder scores by cell type"
+          - href: fig5_switches.qmd
+            text: "Risk isoforms that switch"
+
+  sidebar:
+    style: docked
+    search: true
+    pinned: true
+    collapse-level: 1
+    contents:
+      - href: index.qmd
+        text: "Home"
+      - section: "Data processing"
+        contents:
+          - href: proc_reads_to_counts.qmd
+            text: "Reads to counts (BLAZE, FLAMES)"
+          - href: proc_qc.qmd
+            text: "Quality control"
+          - href: proc_integration.qmd
+            text: "Integration"
+          - href: proc_annotation.qmd
+            text: "Clustering and annotation"
+          - href: proc_final_objects.qmd
+            text: "Isoform assay and final objects"
+      - section: "Figure 1"
+        contents:
+          - href: fig1_cell_types.qmd
+            text: "Cell types at each time point"
+          - href: fig1_replicates.qmd
+            text: "Replicate organoids"
+          - href: fig1_published_data.qmd
+            text: "Comparison with published data"
+          - href: fig1_sequencing.qmd
+            text: "Sequencing depth and detection"
+      - section: "Figure 2"
+        contents:
+          - href: fig2_landscape.qmd
+            text: "Genes, isoforms and novel isoforms"
+          - href: fig2_markers.qmd
+            text: "Markers at gene and isoform level"
+          - href: fig2_differences.qmd
+            text: "DGE, DTE and DTU"
+      - section: "Figure 3"
+        contents:
+          - href: fig3_tree.qmd
+            text: "Cells on the reference tree"
+          - href: fig3_modules.qmd
+            text: "Isoforms along lineages"
+          - href: fig3_sisters.qmd
+            text: "Sister isoforms"
+      - section: "Figure 4"
+        contents:
+          - href: fig4_specificity.qmd
+            text: "Relative specificity"
+          - href: fig4_examples.qmd
+            text: "Examples"
+      - section: "Figure 5"
+        contents:
+          - href: fig5_atlas.qmd
+            text: "Risk isoforms in the atlas"
+          - href: fig5_scdrs.qmd
+            text: "Disorder scores by cell type"
+          - href: fig5_switches.qmd
+            text: "Risk isoforms that switch"
+
+format:
+  html:
+    theme: default
+    css: styles.css
+    toc: true
+    toc-title: "On this page"
+    code-overflow: scroll
+    code-copy: true
+
+execute:
+  echo: false
+  warning: false
+  message: false
+  freeze: false

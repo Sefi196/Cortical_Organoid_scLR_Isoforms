@@ -1,0 +1,574 @@
+---
+title: "Remove MT isoforms and recompute iso reductions"
+author: "Sefi / project workflow"
+date: "`r Sys.Date()`"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: right
+    code-fold: show
+execute:
+  eval: false
+  echo: true
+  warning: false
+  message: true
+  freeze: false
+params:
+  isoform_gene_dict: "output/isoform_gene_dict.csv"
+  out_object_dir: "output/seurat_objects/no_mt_iso_assays"
+  out_qc_dir: "output/mt_filtered_iso_assay_qc"
+  out_plot_dir: "output/mt_filtered_iso_assay_qc/plots"
+  dims_use: 15
+  resolution: 0.7
+  run_harmony: true
+  harmony_group_by: "orig.ident"
+  join_iso_layers_before_save: true
+  remove_iso_metadata_columns: false
+  iso_metadata_column_patterns: ["^iso_", "iso_snn", "iso_nn", "module_score_iso"]
+  datasets:
+    value:
+      one_month:
+        input_qs: "output/seurat_objects/one_month/harm_iso_one_month.with_meta.qs"
+        output_qs: "output/seurat_objects/no_mt_iso_assays/harm_iso_one_month_no_mt.qs"
+      three_month:
+        input_qs: "output/seurat_objects/three_month/harm_iso_three_month.with_meta.qs"
+        output_qs: "output/seurat_objects/no_mt_iso_assays/harm_iso_three_month_no_mt.qs"
+      six_month:
+        input_qs: "output/seurat_objects/six_month/harm_iso_six_month.with_meta_upadted_subclsutering.qs"
+        output_qs: "output/seurat_objects/no_mt_iso_assays/harm_iso_six_month_no_mt.qs"
+      merged_all_stages:
+        input_qs: "output/seurat_objects/merged_all_stages/merged_all_broad_inter.qs"
+        output_qs: "output/seurat_objects/no_mt_iso_assays/harm_iso_all_stages_no_mt.qs"
+---
+
+## Purpose
+
+This notebook is the simple repair workflow for existing Seurat objects that already contain an `iso` assay.
+
+For each configured object, it:
+
+1.  loads the existing object;
+2.  extracts raw counts from all current `iso` count layers;
+3.  removes MT-associated isoform rows;
+4.  deletes old iso-derived reductions, graphs, neighbors, and command history;
+5.  rebuilds the `iso` assay from the retained counts;
+6.  reruns iso normalization, variable features, scaling, PCA, UMAP, optional Harmony integration, and sanity plots;
+7.  saves a clean `*_no_mt.qs` object.
+
+This avoids rebuilding the iso assay from the original CSV matrices. Use this workflow only when the existing `iso` assay already contains the correct raw isoform counts and cell set. If the assay has split Seurat v5 count layers, they are combined before MT filtering.
+
+## MT Removal Rule
+
+An isoform is removed if any of these are true:
+
+-   mapped `gene_symbol` starts with `MT-`;
+-   feature name contains `-MT-`, for example `BambuTx16151-MT-CO2`;
+-   feature name starts with `MT-`.
+
+The matching uses `ignore.case = TRUE` as a guard against accidental case differences.
+
+```{r setup}
+suppressPackageStartupMessages({
+  library(Seurat)
+  library(Matrix)
+  library(dplyr)
+  library(tibble)
+  library(readr)
+  library(ggplot2)
+  library(patchwork)
+  library(here)
+  library(qs)
+})
+
+set.seed(2026)
+
+gene_dict_path <- here(params$isoform_gene_dict)
+out_object_dir <- here(params$out_object_dir)
+out_qc_dir <- here(params$out_qc_dir)
+out_plot_dir <- here(params$out_plot_dir)
+
+dir.create(out_object_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(out_qc_dir, recursive = TRUE, showWarnings = FALSE)
+dir.create(out_plot_dir, recursive = TRUE, showWarnings = FALSE)
+
+message("Output object dir: ", out_object_dir)
+message("Output QC dir: ", out_qc_dir)
+message("Output plot dir: ", out_plot_dir)
+```
+
+## Helper Functions
+
+```{r helpers}
+read_isoform_gene_dict <- function(path) {
+  if (!file.exists(path)) {
+    warning("Isoform gene dictionary not found: ", path, ". Feature-name MT matching will still be used.")
+    return(tibble::tibble(feature = character(), transcript_id = character(), gene_symbol = character()))
+  }
+
+  dict <- read.csv(path, stringsAsFactors = FALSE)
+
+  if (!"gene_symbol" %in% names(dict)) {
+    warning("Dictionary has no gene_symbol column. Feature-name MT matching will still be used.")
+    return(tibble::tibble(feature = character(), transcript_id = character(), gene_symbol = character()))
+  }
+
+  if (!"feature" %in% names(dict)) {
+    if ("transcript_id" %in% names(dict)) {
+      dict$feature <- dict$transcript_id
+    } else {
+      dict$feature <- character(nrow(dict))
+    }
+  }
+
+  if (!"transcript_id" %in% names(dict)) {
+    dict$transcript_id <- sub("-.*$", "", dict$feature)
+  }
+
+  dict %>%
+    dplyr::select(feature, transcript_id, gene_symbol, dplyr::everything()) %>%
+    dplyr::distinct(feature, .keep_all = TRUE)
+}
+
+extract_transcript_id <- function(feature_name) {
+  sub("-.*$", "", feature_name)
+}
+
+extract_gene_symbol_from_feature <- function(feature_name) {
+  ifelse(grepl("-", feature_name), sub("^[^-]+-", "", feature_name), NA_character_)
+}
+
+annotate_iso_features <- function(feature_names, gene_dict) {
+  feature_tbl <- tibble::tibble(
+    feature = feature_names,
+    transcript_id = extract_transcript_id(feature_names),
+    fallback_gene_symbol = extract_gene_symbol_from_feature(feature_names)
+  )
+
+  if (nrow(gene_dict) == 0) {
+    return(feature_tbl %>% dplyr::mutate(gene_symbol = fallback_gene_symbol))
+  }
+
+  by_feature <- feature_tbl %>%
+    dplyr::left_join(
+      gene_dict %>% dplyr::select(feature, gene_symbol_by_feature = gene_symbol),
+      by = "feature"
+    )
+
+  by_tx <- by_feature %>%
+    dplyr::left_join(
+      gene_dict %>%
+        dplyr::select(transcript_id, gene_symbol_by_tx = gene_symbol) %>%
+        dplyr::distinct(transcript_id, .keep_all = TRUE),
+      by = "transcript_id"
+    )
+
+  by_tx %>%
+    dplyr::mutate(
+      gene_symbol = dplyr::coalesce(gene_symbol_by_feature, gene_symbol_by_tx, fallback_gene_symbol)
+    )
+}
+
+flag_mt_isoforms <- function(feature_annotation) {
+  feature_annotation %>%
+    dplyr::mutate(
+      mt_by_gene_symbol = grepl("^MT-", gene_symbol, ignore.case = TRUE),
+      mt_by_feature_mid = grepl("-MT-", feature, ignore.case = TRUE),
+      mt_by_feature_start = grepl("^MT-", feature, ignore.case = TRUE),
+      remove_mt = mt_by_gene_symbol | mt_by_feature_mid | mt_by_feature_start
+    )
+}
+
+get_iso_counts <- function(obj, assay_name = "iso") {
+  if (!assay_name %in% names(obj@assays)) {
+    stop("Object does not contain assay '", assay_name, "'.")
+  }
+
+  count_layers <- tryCatch(
+    Layers(obj[[assay_name]], search = "^counts"),
+    error = function(e) character()
+  )
+
+  if (length(count_layers) > 1) {
+    message(
+      "Combining ", length(count_layers), " count layers from assay '", assay_name, "': ",
+      paste(count_layers, collapse = ", ")
+    )
+
+    count_list <- lapply(count_layers, function(layer_name) {
+      layer_counts <- LayerData(obj, assay = assay_name, layer = layer_name)
+      Matrix::Matrix(layer_counts, sparse = TRUE)
+    })
+    names(count_list) <- count_layers
+
+    duplicated_cells <- duplicated(unlist(lapply(count_list, colnames), use.names = FALSE))
+    if (any(duplicated_cells)) {
+      stop("Cannot combine count layers from assay '", assay_name, "' because cell names are duplicated across layers.")
+    }
+
+    row_sets_identical <- all(vapply(
+      count_list[-1],
+      function(x) identical(rownames(x), rownames(count_list[[1]])),
+      logical(1)
+    ))
+
+    if (row_sets_identical) {
+      counts <- do.call(cbind, count_list)
+    } else {
+      all_features <- unique(unlist(lapply(count_list, rownames), use.names = FALSE))
+      count_list <- lapply(count_list, function(x) {
+        missing_features <- setdiff(all_features, rownames(x))
+        if (length(missing_features) > 0) {
+          zero_block <- Matrix::Matrix(
+            0,
+            nrow = length(missing_features),
+            ncol = ncol(x),
+            sparse = TRUE,
+            dimnames = list(missing_features, colnames(x))
+          )
+          x <- rbind(x, zero_block)
+        }
+        x[all_features, , drop = FALSE]
+      })
+      counts <- do.call(cbind, count_list)
+    }
+
+    return(Matrix::Matrix(counts[, colnames(obj), drop = FALSE], sparse = TRUE))
+  }
+
+  count_layer <- if (length(count_layers) == 1) count_layers[[1]] else "counts"
+  counts <- tryCatch(
+    LayerData(obj, assay = assay_name, layer = count_layer),
+    error = function(e) NULL
+  )
+
+  if (is.null(counts)) {
+    counts <- GetAssayData(obj, assay = assay_name, slot = "counts")
+  }
+
+  if (is.null(counts) || nrow(counts) == 0 || ncol(counts) == 0) {
+    stop("Could not extract a non-empty counts matrix from assay '", assay_name, "'.")
+  }
+
+  Matrix::Matrix(counts, sparse = TRUE)
+}
+
+make_assay_from_counts <- function(counts) {
+  if ("CreateAssay5Object" %in% getNamespaceExports("Seurat")) {
+    Seurat::CreateAssay5Object(counts = counts)
+  } else {
+    Seurat::CreateAssayObject(counts = counts)
+  }
+}
+
+set_default_assay_before_delete <- function(obj, assay_to_delete, preferred_assay = "RNA") {
+  if (!assay_to_delete %in% names(obj@assays)) {
+    return(obj)
+  }
+
+  if (DefaultAssay(obj) != assay_to_delete) {
+    return(obj)
+  }
+
+  fallback_assays <- setdiff(names(obj@assays), assay_to_delete)
+  if (length(fallback_assays) == 0) {
+    stop("Cannot delete assay '", assay_to_delete, "' because it is the only assay in the object.")
+  }
+
+  fallback_assay <- if (preferred_assay %in% fallback_assays) preferred_assay else fallback_assays[[1]]
+  message("Setting default assay to '", fallback_assay, "' before deleting assay '", assay_to_delete, "'.")
+  DefaultAssay(obj) <- fallback_assay
+  obj
+}
+
+clean_old_iso_state <- function(obj, assay_name = "iso") {
+  removed <- list(
+    assay = character(),
+    reductions = character(),
+    graphs = character(),
+    neighbors = character(),
+    commands = character(),
+    metadata_columns = character()
+  )
+
+  if (assay_name %in% names(obj@assays)) {
+    obj <- set_default_assay_before_delete(obj, assay_to_delete = assay_name, preferred_assay = "RNA")
+    obj[[assay_name]] <- NULL
+    removed$assay <- assay_name
+  }
+
+  iso_reductions <- grep("iso", names(obj@reductions), value = TRUE, ignore.case = TRUE)
+  for (red in iso_reductions) obj[[red]] <- NULL
+  removed$reductions <- iso_reductions
+
+  iso_graphs <- grep("iso|wsnn", names(obj@graphs), value = TRUE, ignore.case = TRUE)
+  for (graph_name in iso_graphs) obj@graphs[[graph_name]] <- NULL
+  removed$graphs <- iso_graphs
+
+  if (!is.null(obj@neighbors) && length(obj@neighbors) > 0) {
+    iso_neighbors <- grep("iso|wsnn", names(obj@neighbors), value = TRUE, ignore.case = TRUE)
+    for (neighbor_name in iso_neighbors) obj@neighbors[[neighbor_name]] <- NULL
+    removed$neighbors <- iso_neighbors
+  }
+
+  iso_commands <- grep("iso", names(obj@commands), value = TRUE, ignore.case = TRUE)
+  for (command_name in iso_commands) obj@commands[[command_name]] <- NULL
+  removed$commands <- iso_commands
+
+  if (isTRUE(params$remove_iso_metadata_columns)) {
+    metadata_regex <- paste(unlist(params$iso_metadata_column_patterns), collapse = "|")
+    iso_meta_cols <- grep(metadata_regex, colnames(obj@meta.data), value = TRUE, ignore.case = TRUE)
+    if (length(iso_meta_cols) > 0) {
+      obj@meta.data[, iso_meta_cols] <- NULL
+    }
+    removed$metadata_columns <- iso_meta_cols
+  }
+
+  list(object = obj, removed = removed)
+}
+
+write_removed_state_qc <- function(dataset_name, removed_state) {
+  removed_tbl <- dplyr::bind_rows(lapply(names(removed_state), function(slot_name) {
+    values <- removed_state[[slot_name]]
+    if (length(values) == 0) values <- NA_character_
+    tibble::tibble(slot = slot_name, name = values)
+  }))
+
+  readr::write_csv(
+    removed_tbl,
+    file.path(out_qc_dir, paste0("removed_old_iso_state_", dataset_name, ".csv"))
+  )
+}
+
+save_plot_pdf <- function(plot, dataset_name, file_stub, width = 11, height = 8) {
+  file_path <- file.path(out_plot_dir, paste0(dataset_name, "_", file_stub, ".pdf"))
+  ggsave(file_path, plot = plot, width = width, height = height)
+  invisible(file_path)
+}
+
+plot_if_available <- function(obj, reduction, group.by, title) {
+  if (!reduction %in% names(obj@reductions)) return(NULL)
+  if (!group.by %in% colnames(obj@meta.data)) return(NULL)
+  DimPlot(obj, reduction = reduction, group.by = group.by, label = FALSE) + ggtitle(title)
+}
+```
+
+## Main Function
+
+```{r main-function}
+process_existing_iso_object <- function(dataset_name, cfg, gene_dict) {
+  message("\n==============================")
+  message("Dataset: ", dataset_name)
+  message("==============================")
+
+  input_qs <- here(cfg$input_qs)
+  output_qs <- here(cfg$output_qs)
+  dir.create(dirname(output_qs), recursive = TRUE, showWarnings = FALSE)
+
+  if (!file.exists(input_qs)) {
+    stop("Input object not found: ", input_qs)
+  }
+
+  obj <- qs::qread(input_qs)
+  stopifnot("iso" %in% names(obj@assays))
+
+  DefaultAssay(obj) <- "iso"
+  iso_counts <- get_iso_counts(obj, assay_name = "iso")
+
+  feature_annotation <- annotate_iso_features(rownames(iso_counts), gene_dict) %>%
+    flag_mt_isoforms()
+
+  removed_mt <- feature_annotation %>%
+    dplyr::filter(remove_mt) %>%
+    dplyr::arrange(gene_symbol, feature)
+
+  retained_features <- feature_annotation %>%
+    dplyr::filter(!remove_mt) %>%
+    dplyr::pull(feature)
+
+  if (length(retained_features) == 0) {
+    stop("No isoform features remain after MT filtering for ", dataset_name)
+  }
+
+  iso_counts_no_mt <- iso_counts[retained_features, colnames(obj), drop = FALSE]
+
+  readr::write_csv(
+    removed_mt,
+    file.path(out_qc_dir, paste0("removed_mt_isoforms_", dataset_name, ".csv"))
+  )
+
+  clean_result <- clean_old_iso_state(obj, assay_name = "iso")
+  obj <- clean_result$object
+  write_removed_state_qc(dataset_name, clean_result$removed)
+
+  obj[["iso"]] <- make_assay_from_counts(iso_counts_no_mt)
+  DefaultAssay(obj) <- "iso"
+
+  # Sanity plot before dimensional reductions: counts/features after MT removal.
+  qc_features <- intersect(c("nFeature_iso", "nCount_iso"), colnames(obj@meta.data))
+  qc_group_by <- if (params$harmony_group_by %in% colnames(obj@meta.data)) params$harmony_group_by else NULL
+  if (length(qc_features) > 0) {
+    p_qc <- VlnPlot(obj, features = qc_features, group.by = qc_group_by, ncol = length(qc_features)) +
+      plot_annotation(title = paste0(dataset_name, ": iso assay QC after MT removal"))
+    save_plot_pdf(p_qc, dataset_name, "iso_qc_violin", width = 10, height = 5)
+  }
+
+  # Recompute the same core iso processing used in the original add_iso_assay notebooks.
+  obj <- NormalizeData(obj, assay = "iso")
+  obj <- FindVariableFeatures(obj, assay = "iso")
+  obj <- ScaleData(obj, assay = "iso")
+  obj <- RunPCA(obj, assay = "iso", reduction.name = "pca_iso")
+
+  p_elbow <- ElbowPlot(obj, reduction = "pca_iso", ndims = max(30, params$dims_use)) +
+    ggtitle(paste0(dataset_name, ": iso PCA elbow after MT removal"))
+  save_plot_pdf(p_elbow, dataset_name, "iso_pca_elbow", width = 7, height = 5)
+
+  obj <- FindNeighbors(obj, assay = "iso", reduction = "pca_iso", dims = 1:params$dims_use)
+  obj <- FindClusters(obj, resolution = params$resolution, cluster.name = "iso_snn_res_no_mt")
+  obj <- RunUMAP(obj, reduction = "pca_iso", dims = 1:params$dims_use, reduction.name = "umap_iso")
+
+  if (isTRUE(params$run_harmony)) {
+    if (!params$harmony_group_by %in% colnames(obj@meta.data)) {
+      warning("Harmony group column not found: ", params$harmony_group_by, ". Skipping Harmony for ", dataset_name)
+    } else {
+      if (!requireNamespace("harmony", quietly = TRUE)) {
+        warning("Package 'harmony' is not installed/available. Skipping Harmony for ", dataset_name)
+      } else {
+        obj[["iso"]] <- split(obj[["iso"]], f = obj@meta.data[[params$harmony_group_by]])
+        obj <- NormalizeData(obj, assay = "iso")
+        obj <- FindVariableFeatures(obj, assay = "iso")
+        obj <- ScaleData(obj, assay = "iso")
+        obj <- RunPCA(obj, assay = "iso", reduction.name = "pca_iso")
+
+        obj <- IntegrateLayers(
+          object = obj,
+          assay = "iso",
+          method = Seurat::HarmonyIntegration,
+          orig.reduction = "pca_iso",
+          new.reduction = "harmony_iso",
+          verbose = FALSE
+        )
+
+        obj <- RunUMAP(
+          obj,
+          reduction = "harmony_iso",
+          dims = 1:params$dims_use,
+          reduction.name = "umap.harm_iso"
+        )
+      }
+    }
+  }
+
+  # Sanity UMAPs. These are saved to PDF and also printed in the rendered notebook.
+  plot_list <- list(
+    plot_if_available(obj, "umap_iso", params$harmony_group_by, "iso UMAP: sample/group"),
+    plot_if_available(obj, "umap_iso", "time_point", "iso UMAP: time_point"),
+    plot_if_available(obj, "umap_iso", "celltype", "iso UMAP: celltype"),
+    plot_if_available(obj, "umap_iso", "broad_class", "iso UMAP: broad_class"),
+    plot_if_available(obj, "umap.harm_iso", params$harmony_group_by, "Harmony iso UMAP: sample/group"),
+    plot_if_available(obj, "umap.harm_iso", "time_point", "Harmony iso UMAP: time_point"),
+    plot_if_available(obj, "umap.harm_iso", "celltype", "Harmony iso UMAP: celltype"),
+    plot_if_available(obj, "umap.harm_iso", "broad_class", "Harmony iso UMAP: broad_class")
+  )
+  plot_list <- Filter(Negate(is.null), plot_list)
+
+  if (length(plot_list) > 0) {
+    p_umaps <- wrap_plots(plot_list, ncol = 2) +
+      plot_annotation(title = paste0(dataset_name, ": iso reductions after MT removal"))
+    save_plot_pdf(p_umaps, dataset_name, "iso_umap_sanity", width = 13, height = max(7, 3.5 * ceiling(length(plot_list) / 2)))
+    print(p_umaps)
+  }
+
+  if (isTRUE(params$join_iso_layers_before_save)) {
+    obj <- JoinLayers(obj, assay = "iso")
+    DefaultAssay(obj) <- "iso"
+  }
+
+  remaining_annotation <- annotate_iso_features(rownames(obj[["iso"]]), gene_dict) %>%
+    flag_mt_isoforms()
+
+  qc_summary <- tibble::tibble(
+    dataset = dataset_name,
+    input_qs = input_qs,
+    output_qs = output_qs,
+    n_cells = ncol(obj),
+    n_isoforms_before = nrow(iso_counts),
+    n_mt_isoforms_removed = nrow(removed_mt),
+    n_isoforms_after = nrow(obj[["iso"]]),
+    n_remaining_mt_isoforms = sum(remaining_annotation$remove_mt, na.rm = TRUE),
+    dims_use = params$dims_use,
+    resolution = params$resolution,
+    run_harmony = isTRUE(params$run_harmony),
+    harmony_group_by = params$harmony_group_by,
+    joined_iso_layers_before_save = isTRUE(params$join_iso_layers_before_save),
+    reductions_present = paste(names(obj@reductions), collapse = ";")
+  )
+
+  readr::write_csv(qc_summary, file.path(out_qc_dir, paste0("qc_summary_", dataset_name, ".csv")))
+  stopifnot(qc_summary$n_remaining_mt_isoforms == 0)
+
+  qs::qsave(obj, output_qs, preset = "fast")
+  message("Saved clean object: ", output_qs)
+
+  list(object = obj, qc_summary = qc_summary, removed_mt = removed_mt)
+}
+```
+
+## Check Configuration
+
+Edit the YAML paths before running if a different existing iso-containing object should be cleaned.
+
+```{r inspect-config}
+config_tbl <- dplyr::bind_rows(lapply(names(params$datasets), function(dataset_name) {
+  cfg <- params$datasets[[dataset_name]]
+  tibble::tibble(
+    dataset = dataset_name,
+    input_qs = here(cfg$input_qs),
+    input_exists = file.exists(here(cfg$input_qs)),
+    output_qs = here(cfg$output_qs)
+  )
+}))
+
+print(config_tbl)
+```
+
+## Run All Objects
+
+This chunk does the actual work. It is not evaluated by default because the notebook YAML has `execute: eval: false`.
+
+```{r run-all}
+gene_dict <- read_isoform_gene_dict(gene_dict_path)
+
+results <- lapply(names(params$datasets), function(dataset_name) {
+  process_existing_iso_object(
+    dataset_name = dataset_name,
+    cfg = params$datasets[[dataset_name]],
+    gene_dict = gene_dict
+  )
+})
+names(results) <- names(params$datasets)
+
+all_qc <- dplyr::bind_rows(lapply(results, `[[`, "qc_summary"))
+readr::write_csv(all_qc, file.path(out_qc_dir, "qc_summary_all_datasets.csv"))
+print(all_qc)
+```
+
+## Outputs
+
+For each dataset, this notebook writes:
+
+-   a cleaned Seurat object: `output/seurat_objects/no_mt_iso_assays/*_no_mt.qs`;
+-   removed MT isoform table: `output/mt_filtered_iso_assay_qc/removed_mt_isoforms_<dataset>.csv`;
+-   removed old iso state table: `output/mt_filtered_iso_assay_qc/removed_old_iso_state_<dataset>.csv`;
+-   QC summary: `output/mt_filtered_iso_assay_qc/qc_summary_<dataset>.csv`;
+-   sanity plots in `output/mt_filtered_iso_assay_qc/plots/`.
+
+By default the script joins split `iso` layers again before saving, so downstream calls such as `FindAllMarkers(..., assay = "iso")` see a standard joined assay.
+
+Downstream marker, DTU, specificity, and enrichment analyses should load the cleaned `*_no_mt.qs` objects.
+
+## Session Info
+
+```{r session-info}
+sessionInfo()
+```
