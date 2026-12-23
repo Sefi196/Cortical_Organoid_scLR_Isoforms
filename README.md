@@ -42,3 +42,7 @@ Files that are not in this repository go here:
 
 Two steps need a computing cluster: tradeSeq (32 CPUs, 800 GB memory, several days) and DTUrtle (32 CPUs, 320 GB memory).
 Their job files are included; set your own account and partition.
+
+## Licence
+
+The code is released under the MIT licence (see `LICENSE`). The data are on ENA and Zenodo under their own terms.
