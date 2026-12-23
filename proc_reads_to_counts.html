@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.4.553">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>Cortical organoid isoform atlas - Data processing · Reads to counts</title>
+<style>
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="site_libs/quarto-nav/quarto-nav.js"></script>
+<script src="site_libs/clipboard/clipboard.min.js"></script>
+<script src="site_libs/quarto-search/autocomplete.umd.js"></script>
+<script src="site_libs/quarto-search/fuse.min.js"></script>
+<script src="site_libs/quarto-search/quarto-search.js"></script>
+<meta name="quarto:offset" content="./">
+<link href="./proc_qc.html" rel="next">
+<link href="./index.html" rel="prev">
+<script src="site_libs/quarto-html/quarto.js"></script>
+<script src="site_libs/quarto-html/popper.min.js"></script>
+<script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
+<link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="site_libs/bootstrap/bootstrap.min.js"></script>
+<link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="site_libs/bootstrap/bootstrap.min.css" rel="stylesheet" id="quarto-bootstrap" data-mode="light">
+<script id="quarto-search-options" type="application/json">{
+  "location": "navbar",
+  "copy-button": false,
+  "collapse-after": 3,
+  "panel-placement": "end",
+  "type": "overlay",
+  "limit": 50,
+  "keyboard-shortcut": [
+    "f",
+    "/",
+    "s"
+  ],
+  "show-item-context": false,
+  "language": {
+    "search-no-results-text": "No results",
+    "search-matching-documents-text": "matching documents",
+    "search-copy-link-title": "Copy link to search",
+    "search-hide-matches-text": "Hide additional matches",
+    "search-more-match-text": "more match in this document",
+    "search-more-matches-text": "more matches in this document",
+    "search-clear-button-title": "Clear",
+    "search-text-placeholder": "",
+    "search-detached-cancel-button-title": "Cancel",
+    "search-submit-button-title": "Submit",
+    "search-label": "Search"
+  }
+}</script>
+
+
+<link rel="stylesheet" href="styles.css">
+</head>
+
+<body class="nav-sidebar docked nav-fixed">
+
+<div id="quarto-search-results"></div>
+  <header id="quarto-header" class="headroom fixed-top">
+    <nav class="navbar navbar-expand-lg " data-bs-theme="dark">
+      <div class="navbar-container container-fluid">
+      <div class="navbar-brand-container mx-auto">
+    <a class="navbar-brand" href="./index.html">
+    <span class="navbar-title">Cortical organoid isoform atlas</span>
+    </a>
+  </div>
+            <div id="quarto-search" class="" title="Search"></div>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarCollapse" aria-controls="navbarCollapse" aria-expanded="false" aria-label="Toggle navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+  <span class="navbar-toggler-icon"></span>
+</button>
+          <div class="collapse navbar-collapse" id="navbarCollapse">
+            <ul class="navbar-nav navbar-nav-scroll me-auto">
+  <li class="nav-item">
+    <a class="nav-link active" href="./index.html" aria-current="page"> 
+<span class="menu-text">Home</span></a>
+  </li>  
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-data-processing" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Data processing</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-data-processing">    
+        <li>
+    <a class="dropdown-item" href="./proc_reads_to_counts.html">
+ <span class="dropdown-text">Reads to counts (BLAZE, FLAMES)</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./proc_qc.html">
+ <span class="dropdown-text">Quality control</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./proc_integration.html">
+ <span class="dropdown-text">Integration</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./proc_annotation.html">
+ <span class="dropdown-text">Clustering and annotation</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./proc_final_objects.html">
+ <span class="dropdown-text">Isoform assay and final objects</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-figure-1" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Figure 1</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-figure-1">    
+        <li>
+    <a class="dropdown-item" href="./fig1_cell_types.html">
+ <span class="dropdown-text">Cell types at each time point</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig1_replicates.html">
+ <span class="dropdown-text">Replicate organoids</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig1_published_data.html">
+ <span class="dropdown-text">Comparison with published data</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig1_sequencing.html">
+ <span class="dropdown-text">Sequencing depth and detection</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-figure-2" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Figure 2</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-figure-2">    
+        <li>
+    <a class="dropdown-item" href="./fig2_landscape.html">
+ <span class="dropdown-text">Genes, isoforms and novel isoforms</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig2_markers.html">
+ <span class="dropdown-text">Markers at gene and isoform level</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig2_differences.html">
+ <span class="dropdown-text">DGE, DTE and DTU</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-figure-3" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Figure 3</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-figure-3">    
+        <li>
+    <a class="dropdown-item" href="./fig3_tree.html">
+ <span class="dropdown-text">Cells on the reference tree</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig3_modules.html">
+ <span class="dropdown-text">Isoforms along lineages</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig3_sisters.html">
+ <span class="dropdown-text">Sister isoforms</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-figure-4" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Figure 4</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-figure-4">    
+        <li>
+    <a class="dropdown-item" href="./fig4_specificity.html">
+ <span class="dropdown-text">Relative specificity</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig4_examples.html">
+ <span class="dropdown-text">Examples</span></a>
+  </li>  
+    </ul>
+  </li>
+  <li class="nav-item dropdown ">
+    <a class="nav-link dropdown-toggle" href="#" id="nav-menu-figure-5" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+ <span class="menu-text">Figure 5</span>
+    </a>
+    <ul class="dropdown-menu" aria-labelledby="nav-menu-figure-5">    
+        <li>
+    <a class="dropdown-item" href="./fig5_atlas.html">
+ <span class="dropdown-text">Risk isoforms in the atlas</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig5_scdrs.html">
+ <span class="dropdown-text">Disorder scores by cell type</span></a>
+  </li>  
+        <li>
+    <a class="dropdown-item" href="./fig5_switches.html">
+ <span class="dropdown-text">Risk isoforms that switch</span></a>
+  </li>  
+    </ul>
+  </li>
+</ul>
+            <ul class="navbar-nav navbar-nav-scroll ms-auto">
+  <li class="nav-item compact">
+    <a class="nav-link" href="https://github.com/Sefi196/Cortical_Organoid_scLR_Isoforms"> <i class="bi bi-github" role="img" aria-label="Code on GitHub">
+</i> 
+<span class="menu-text"></span></a>
+  </li>  
+</ul>
+          </div> <!-- /navcollapse -->
+          <div class="quarto-navbar-tools">
+</div>
+      </div> <!-- /container-fluid -->
+    </nav>
+  <nav class="quarto-secondary-nav">
+    <div class="container-fluid d-flex">
+      <button type="button" class="quarto-btn-toggle btn" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">
+        <i class="bi bi-layout-text-sidebar-reverse"></i>
+      </button>
+        <nav class="quarto-page-breadcrumbs" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./proc_reads_to_counts.html">Data processing</a></li><li class="breadcrumb-item"><a href="./proc_reads_to_counts.html">Reads to counts (BLAZE, FLAMES)</a></li></ol></nav>
+        <a class="flex-grow-1" role="button" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item" aria-controls="quarto-sidebar" aria-expanded="false" aria-label="Toggle sidebar navigation" onclick="if (window.quartoToggleHeadroom) { window.quartoToggleHeadroom(); }">      
+        </a>
+      <button type="button" class="btn quarto-search-button" aria-label="" onclick="window.quartoOpenSearch();">
+        <i class="bi bi-search"></i>
+      </button>
+    </div>
+  </nav>
+</header>
+<!-- content -->
+<div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
+<!-- sidebar -->
+  <nav id="quarto-sidebar" class="sidebar collapse collapse-horizontal quarto-sidebar-collapse-item sidebar-navigation docked overflow-auto">
+        <div class="mt-2 flex-shrink-0 align-items-center">
+        <div class="sidebar-search">
+        <div id="quarto-search" class="" title="Search"></div>
+        </div>
+        </div>
+    <div class="sidebar-menu-container"> 
+    <ul class="list-unstyled mt-1">
+        <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./index.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Home</span></a>
+  </div>
+</li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" aria-expanded="true">
+ <span class="menu-text">Data processing</span></a>
+          <a class="sidebar-item-toggle text-start" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-1" aria-expanded="true" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-1" class="collapse list-unstyled sidebar-section depth1 show">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./proc_reads_to_counts.html" class="sidebar-item-text sidebar-link active">
+ <span class="menu-text">Reads to counts (BLAZE, FLAMES)</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./proc_qc.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Quality control</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./proc_integration.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Integration</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./proc_annotation.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Clustering and annotation</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./proc_final_objects.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Isoform assay and final objects</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" aria-expanded="false">
+ <span class="menu-text">Figure 1</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-2" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-2" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig1_cell_types.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cell types at each time point</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig1_replicates.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Replicate organoids</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig1_published_data.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Comparison with published data</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig1_sequencing.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Sequencing depth and detection</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" aria-expanded="false">
+ <span class="menu-text">Figure 2</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-3" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-3" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig2_landscape.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Genes, isoforms and novel isoforms</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig2_markers.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Markers at gene and isoform level</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig2_differences.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">DGE, DTE and DTU</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" aria-expanded="false">
+ <span class="menu-text">Figure 3</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-4" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-4" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig3_tree.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Cells on the reference tree</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig3_modules.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Isoforms along lineages</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig3_sisters.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Sister isoforms</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" aria-expanded="false">
+ <span class="menu-text">Figure 4</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-5" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-5" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig4_specificity.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Relative specificity</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig4_examples.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Examples</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+        <li class="sidebar-item sidebar-item-section">
+      <div class="sidebar-item-container"> 
+            <a class="sidebar-item-text sidebar-link text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" aria-expanded="false">
+ <span class="menu-text">Figure 5</span></a>
+          <a class="sidebar-item-toggle text-start collapsed" data-bs-toggle="collapse" data-bs-target="#quarto-sidebar-section-6" aria-expanded="false" aria-label="Toggle section">
+            <i class="bi bi-chevron-right ms-2"></i>
+          </a> 
+      </div>
+      <ul id="quarto-sidebar-section-6" class="collapse list-unstyled sidebar-section depth1 ">  
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig5_atlas.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Risk isoforms in the atlas</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig5_scdrs.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Disorder scores by cell type</span></a>
+  </div>
+</li>
+          <li class="sidebar-item">
+  <div class="sidebar-item-container"> 
+  <a href="./fig5_switches.html" class="sidebar-item-text sidebar-link">
+ <span class="menu-text">Risk isoforms that switch</span></a>
+  </div>
+</li>
+      </ul>
+  </li>
+    </ul>
+    </div>
+</nav>
+<div id="quarto-sidebar-glass" class="quarto-sidebar-collapse-item" data-bs-toggle="collapse" data-bs-target=".quarto-sidebar-collapse-item"></div>
+<!-- margin-sidebar -->
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#reads-and-cell-barcodes-per-organoid" id="toc-reads-and-cell-barcodes-per-organoid" class="nav-link active" data-scroll-target="#reads-and-cell-barcodes-per-organoid">Reads and cell barcodes per organoid</a></li>
+  <li><a href="#blaze-knee-plots-and-saturation-curves" id="toc-blaze-knee-plots-and-saturation-curves" class="nav-link" data-scroll-target="#blaze-knee-plots-and-saturation-curves">BLAZE: knee plots and saturation curves</a></li>
+  <li><a href="#isoform-count-tables" id="toc-isoform-count-tables" class="nav-link" data-scroll-target="#isoform-count-tables">Isoform count tables</a></li>
+  </ul>
+</nav>
+    </div>
+<!-- main -->
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default"><nav class="quarto-page-breadcrumbs quarto-title-breadcrumbs d-none d-lg-block" aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="./proc_reads_to_counts.html">Data processing</a></li><li class="breadcrumb-item"><a href="./proc_reads_to_counts.html">Reads to counts (BLAZE, FLAMES)</a></li></ol></nav>
+<div class="quarto-title">
+<h1 class="title">Data processing · Reads to counts</h1>
+<p class="subtitle lead">BLAZE barcodes · FLAMES v2 gene and isoform counts</p>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<div class="lead-in">
+<p>Reads from each organoid were processed with FLAMES v2 as described in the Methods: BLAZE called cell barcodes (13,782 across the eight organoids), reads were aligned to GRCh38, Bambu identified isoforms against GENCODE v47, and genes and isoforms were counted per cell. Everything downstream starts from the count tables on this page: gene counts for GENCODE genes, and isoform counts for 223,535 isoforms.</p>
+</div>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-1-contents" aria-controls="callout-1" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Before you start: data and run order
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-1" class="callout-1-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<p>FLAMES v2 was run outside this project, as described in the Methods. Its outputs go in <code>data/flames_output/</code> (settings: <code>config_file_3383943.json</code>); the files used here were copied into the project:</p>
+<table class="table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Files</th>
+<th>Path</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>BLAZE summary, knee plot and saturation curve per organoid</td>
+<td><code>data/blaze_outs/org_&lt;organoid&gt;/</code></td>
+</tr>
+<tr class="even">
+<td>Gene counts per organoid (GENCODE gene IDs; gene symbols)</td>
+<td><code>data/gene_counts/org_&lt;organoid&gt;_gene_count.csv</code>, <code>…_gene_count_gene_symbol.csv</code></td>
+</tr>
+<tr class="odd">
+<td>Isoform counts per organoid (oarfish matrices, in the FLAMES folder)</td>
+<td><code>data/flames_output/org_&lt;organoid&gt;.count.mtx</code>, <code>.barcodes.txt</code>, <code>.features.txt</code></td>
+</tr>
+<tr class="even">
+<td>Isoform annotation (Bambu, GENCODE v47)</td>
+<td><code>data/ref_files/isoform_annotated.gtf</code></td>
+</tr>
+<tr class="odd">
+<td>Isoform to gene table (from the annotation)</td>
+<td><code>output/isoform_gene_dict.csv</code></td>
+</tr>
+</tbody>
+</table>
+<p>The gene-symbol tables were made from the FLAMES gene counts as in the <a href="https://sefi196.github.io/FLAMESv2_LR_sc_tutorial">FLAMES v2 long-read single-cell tutorial</a>.</p>
+<p><strong>Run order</strong>: the isoform count tables are made by one notebook (below), <code>analysis/add_isoform_counts/make_isoform_count_matrix.qmd</code>, run from the project folder. Organoid names: org_1A, org_1B, org_3A, org_3B, org_3C, org_6A, org_6B, org_6C.</p>
+</div>
+</div>
+</div>
+<section id="reads-and-cell-barcodes-per-organoid" class="level2">
+<h2 class="anchored" data-anchor-id="reads-and-cell-barcodes-per-organoid">Reads and cell barcodes per organoid</h2>
+<div class="cell">
+<div class="cell-output-display">
+<table class="table table-sm table-striped small">
+<colgroup>
+<col style="width: 6%">
+<col style="width: 6%">
+<col style="width: 9%">
+<col style="width: 19%">
+<col style="width: 18%">
+<col style="width: 20%">
+<col style="width: 18%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">Organoid</th>
+<th style="text-align: left;">Age</th>
+<th style="text-align: left;">Pass reads</th>
+<th style="text-align: right;">% with barcode structure</th>
+<th style="text-align: left;">Barcodes called (BLAZE)</th>
+<th style="text-align: right;">% reads in called barcodes</th>
+<th style="text-align: right;">Sequencing saturation %</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">1A</td>
+<td style="text-align: left;">1 month</td>
+<td style="text-align: left;">83,351,859</td>
+<td style="text-align: right;">88.0</td>
+<td style="text-align: left;">1,645</td>
+<td style="text-align: right;">57.3</td>
+<td style="text-align: right;">37.0</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">1B</td>
+<td style="text-align: left;">1 month</td>
+<td style="text-align: left;">101,655,192</td>
+<td style="text-align: right;">92.1</td>
+<td style="text-align: left;">2,795</td>
+<td style="text-align: right;">64.9</td>
+<td style="text-align: right;">43.0</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">3A</td>
+<td style="text-align: left;">3 months</td>
+<td style="text-align: left;">81,548,819</td>
+<td style="text-align: right;">86.0</td>
+<td style="text-align: left;">1,573</td>
+<td style="text-align: right;">52.8</td>
+<td style="text-align: right;">34.1</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">3B</td>
+<td style="text-align: left;">3 months</td>
+<td style="text-align: left;">84,813,382</td>
+<td style="text-align: right;">88.9</td>
+<td style="text-align: left;">1,670</td>
+<td style="text-align: right;">62.1</td>
+<td style="text-align: right;">33.7</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">3C</td>
+<td style="text-align: left;">3 months</td>
+<td style="text-align: left;">76,196,019</td>
+<td style="text-align: right;">78.7</td>
+<td style="text-align: left;">2,504</td>
+<td style="text-align: right;">57.2</td>
+<td style="text-align: right;">18.2</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">6A</td>
+<td style="text-align: left;">6 months</td>
+<td style="text-align: left;">75,473,341</td>
+<td style="text-align: right;">83.2</td>
+<td style="text-align: left;">857</td>
+<td style="text-align: right;">45.3</td>
+<td style="text-align: right;">45.9</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">6B</td>
+<td style="text-align: left;">6 months</td>
+<td style="text-align: left;">97,328,153</td>
+<td style="text-align: right;">89.2</td>
+<td style="text-align: left;">1,381</td>
+<td style="text-align: right;">61.0</td>
+<td style="text-align: right;">40.5</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">6C</td>
+<td style="text-align: left;">6 months</td>
+<td style="text-align: left;">64,824,423</td>
+<td style="text-align: right;">88.4</td>
+<td style="text-align: left;">1,357</td>
+<td style="text-align: right;">58.5</td>
+<td style="text-align: right;">31.7</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="cell-output-display">
+<p class="out-path">
+File: 
+<code>output/sups/Table_S1A_sample_QC_sequencing.csv</code>
+</p>
+</div>
+</div>
+</section>
+<section id="blaze-knee-plots-and-saturation-curves" class="level2">
+<h2 class="anchored" data-anchor-id="blaze-knee-plots-and-saturation-curves">BLAZE: knee plots and saturation curves</h2>
+<p>The knee plot ranks barcodes by reads; BLAZE keeps those above the knee. The saturation curve shows how many new UMIs further sequencing would add.</p>
+<div class="tabset-margin-container"></div><div class="panel-tabset">
+<ul class="nav nav-tabs" role="tablist"><li class="nav-item" role="presentation"><a class="nav-link active" id="tabset-1-1-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-1" role="tab" aria-controls="tabset-1-1" aria-selected="true">1A</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-2-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-2" role="tab" aria-controls="tabset-1-2" aria-selected="false">1B</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-3-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-3" role="tab" aria-controls="tabset-1-3" aria-selected="false">3A</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-4-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-4" role="tab" aria-controls="tabset-1-4" aria-selected="false">3B</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-5-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-5" role="tab" aria-controls="tabset-1-5" aria-selected="false">3C</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-6-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-6" role="tab" aria-controls="tabset-1-6" aria-selected="false">6A</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-7-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-7" role="tab" aria-controls="tabset-1-7" aria-selected="false">6B</a></li><li class="nav-item" role="presentation"><a class="nav-link" id="tabset-1-8-tab" data-bs-toggle="tab" data-bs-target="#tabset-1-8" role="tab" aria-controls="tabset-1-8" aria-selected="false">6C</a></li></ul>
+<div class="tab-content">
+<div id="tabset-1-1" class="tab-pane active" role="tabpanel" aria-labelledby="tabset-1-1-tab">
+<figure class="panel-out figure" style="max-width:100%;">
+<div class="panel-imgs">
+<img src="images/processing/blaze_knee_org_1A.png" style="width:49.0%;" class="figure-img"><img src="images/processing/blaze_saturation_org_1A.png" style="width:49.0%;" class="figure-img">
+</div>
+<figcaption>
+<div>
+<code>data/blaze_outs/org_1A/knee_plot.png</code>
+</div>
+<div>
+<code>data/blaze_outs/org_1A/org_1A_saturation_curve.png</code>
+</div>
+</figcaption>
+</figure>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-2-contents" aria-controls="callout-2" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+BLAZE summary
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-2" class="callout-2-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<pre><code>
+
+----------------------stats of the putative barcodes--------------------------
+
+        Total number of reads: 
+            83,351,859
+        Reads with unambiguous polyT and adapter positions found:            
+            73,382,439 (88.04% of all reads)
+            54,823,073 in which all bases in the putative BC have Q&gt;=15
+        Failed Reads: 
+            no polyT and adapter positions found: 
+                6,830,503 (8.19% of all reads)
+            polyT and adapter positions found in both end (fail to determine strand): 
+                2,280,537 (2.74% of all reads)
+            multiple polyT and adapter found in one end
+                858,380 (1.03% of all reads)
+        -------------------------------------------------------------------------------
+
+
+Identified # of cells: 1645
+
+Total reads: 83351859
+Total reads in cells: 47790722 (57.34%)
+</code></pre>
+<p>File: <code>data/blaze_outs/org_1A/summary.txt</code></p>
+</div>
+</div>
+</div>
+</div>
+<div id="tabset-1-2" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-2-tab">
+<figure class="panel-out figure" style="max-width:100%;">
+<div class="panel-imgs">
+<img src="images/processing/blaze_knee_org_1B.png" style="width:49.0%;" class="figure-img"><img src="images/processing/blaze_saturation_org_1B.png" style="width:49.0%;" class="figure-img">
+</div>
+<figcaption>
+<div>
+<code>data/blaze_outs/org_1B/knee_plot.png</code>
+</div>
+<div>
+<code>data/blaze_outs/org_1B/org_1B_saturation_curve.png</code>
+</div>
+</figcaption>
+</figure>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-3-contents" aria-controls="callout-3" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+BLAZE summary
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-3" class="callout-3-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<pre><code>
+
+----------------------stats of the putative barcodes--------------------------
+
+        Total number of reads: 
+            101,655,192
+        Reads with unambiguous polyT and adapter positions found:            
+            93,669,649 (92.14% of all reads)
+            75,301,463 in which all bases in the putative BC have Q&gt;=15
+        Failed Reads: 
+            no polyT and adapter positions found: 
+                4,793,308 (4.72% of all reads)
+            polyT and adapter positions found in both end (fail to determine strand): 
+                2,144,571 (2.11% of all reads)
+            multiple polyT and adapter found in one end
+                1,047,664 (1.03% of all reads)
+        -------------------------------------------------------------------------------
+
+
+Identified # of cells: 2795
+
+Total reads: 101655192
+Total reads in cells: 65996232 (64.92%)
+</code></pre>
+<p>File: <code>data/blaze_outs/org_1B/summary.txt</code></p>
+</div>
+</div>
+</div>
+</div>
+<div id="tabset-1-3" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-3-tab">
+<figure class="panel-out figure" style="max-width:100%;">
+<div class="panel-imgs">
+<img src="images/processing/blaze_knee_org_3A.png" style="width:49.0%;" class="figure-img"><img src="images/processing/blaze_saturation_org_3A.png" style="width:49.0%;" class="figure-img">
+</div>
+<figcaption>
+<div>
+<code>data/blaze_outs/org_3A/knee_plot.png</code>
+</div>
+<div>
+<code>data/blaze_outs/org_3A/org_3A_saturation_curve.png</code>
+</div>
+</figcaption>
+</figure>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-4-contents" aria-controls="callout-4" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+BLAZE summary
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-4" class="callout-4-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<pre><code>
+
+----------------------stats of the putative barcodes--------------------------
+
+        Total number of reads: 
+            81,548,819
+        Reads with unambiguous polyT and adapter positions found:            
+            70,109,393 (85.97% of all reads)
+            53,454,312 in which all bases in the putative BC have Q&gt;=15
+        Failed Reads: 
+            no polyT and adapter positions found: 
+                6,820,980 (8.36% of all reads)
+            polyT and adapter positions found in both end (fail to determine strand): 
+                3,781,629 (4.64% of all reads)
+            multiple polyT and adapter found in one end
+                836,817 (1.03% of all reads)
+        -------------------------------------------------------------------------------
+
+
+Identified # of cells: 1573
+
+Total reads: 81548819
+Total reads in cells: 43060213 (52.80%)
+</code></pre>
+<p>File: <code>data/blaze_outs/org_3A/summary.txt</code></p>
+</div>
+</div>
+</div>
+</div>
+<div id="tabset-1-4" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-4-tab">
+<figure class="panel-out figure" style="max-width:100%;">
+<div class="panel-imgs">
+<img src="images/processing/blaze_knee_org_3B.png" style="width:49.0%;" class="figure-img"><img src="images/processing/blaze_saturation_org_3B.png" style="width:49.0%;" class="figure-img">
+</div>
+<figcaption>
+<div>
+<code>data/blaze_outs/org_3B/knee_plot.png</code>
+</div>
+<div>
+<code>data/blaze_outs/org_3B/org_3B_saturation_curve.png</code>
+</div>
+</figcaption>
+</figure>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-5-contents" aria-controls="callout-5" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+BLAZE summary
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-5" class="callout-5-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<pre><code>
+
+----------------------stats of the putative barcodes--------------------------
+
+        Total number of reads: 
+            84,813,382
+        Reads with unambiguous polyT and adapter positions found:            
+            75,427,522 (88.93% of all reads)
+            60,924,545 in which all bases in the putative BC have Q&gt;=15
+        Failed Reads: 
+            no polyT and adapter positions found: 
+                5,995,484 (7.07% of all reads)
+            polyT and adapter positions found in both end (fail to determine strand): 
+                2,456,925 (2.90% of all reads)
+            multiple polyT and adapter found in one end
+                933,451 (1.10% of all reads)
+        -------------------------------------------------------------------------------
+
+
+Identified # of cells: 1670
+
+Total reads: 84813382
+Total reads in cells: 52633372 (62.06%)
+</code></pre>
+<p>File: <code>data/blaze_outs/org_3B/summary.txt</code></p>
+</div>
+</div>
+</div>
+</div>
+<div id="tabset-1-5" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-5-tab">
+<figure class="panel-out figure" style="max-width:100%;">
+<div class="panel-imgs">
+<img src="images/processing/blaze_knee_org_3C.png" style="width:49.0%;" class="figure-img"><img src="images/processing/blaze_saturation_org_3C.png" style="width:49.0%;" class="figure-img">
+</div>
+<figcaption>
+<div>
+<code>data/blaze_outs/org_3C/knee_plot.png</code>
+</div>
+<div>
+<code>data/blaze_outs/org_3C/org_3C_saturation_curve.png</code>
+</div>
+</figcaption>
+</figure>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-6-contents" aria-controls="callout-6" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+BLAZE summary
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-6" class="callout-6-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<pre><code>
+
+----------------------stats of the putative barcodes--------------------------
+
+        Total number of reads: 
+            76,196,019
+        Reads with unambiguous polyT and adapter positions found:            
+            59,944,647 (78.67% of all reads)
+            44,293,341 in which all bases in the putative BC have Q&gt;=15
+        Failed Reads: 
+            no polyT and adapter positions found: 
+                5,801,146 (7.61% of all reads)
+            polyT and adapter positions found in both end (fail to determine strand): 
+                9,699,470 (12.73% of all reads)
+            multiple polyT and adapter found in one end
+                750,756 (0.99% of all reads)
+        -------------------------------------------------------------------------------
+
+
+Identified # of cells: 2504
+
+Total reads: 76196019
+Total reads in cells: 43560039 (57.17%)
+</code></pre>
+<p>File: <code>data/blaze_outs/org_3C/summary.txt</code></p>
+</div>
+</div>
+</div>
+</div>
+<div id="tabset-1-6" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-6-tab">
+<figure class="panel-out figure" style="max-width:100%;">
+<div class="panel-imgs">
+<img src="images/processing/blaze_knee_org_6A.png" style="width:49.0%;" class="figure-img"><img src="images/processing/blaze_saturation_org_6A.png" style="width:49.0%;" class="figure-img">
+</div>
+<figcaption>
+<div>
+<code>data/blaze_outs/org_6A/knee_plot.png</code>
+</div>
+<div>
+<code>data/blaze_outs/org_6A/org_6A_saturation_curve.png</code>
+</div>
+</figcaption>
+</figure>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-7-contents" aria-controls="callout-7" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+BLAZE summary
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-7" class="callout-7-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<pre><code>
+
+----------------------stats of the putative barcodes--------------------------
+
+        Total number of reads: 
+            75,473,341
+        Reads with unambiguous polyT and adapter positions found:            
+            62,830,494 (83.25% of all reads)
+            48,738,783 in which all bases in the putative BC have Q&gt;=15
+        Failed Reads: 
+            no polyT and adapter positions found: 
+                6,582,081 (8.72% of all reads)
+            polyT and adapter positions found in both end (fail to determine strand): 
+                5,402,298 (7.16% of all reads)
+            multiple polyT and adapter found in one end
+                658,468 (0.87% of all reads)
+        -------------------------------------------------------------------------------
+
+
+Identified # of cells: 857
+
+Total reads: 75473341
+Total reads in cells: 34216009 (45.34%)
+</code></pre>
+<p>File: <code>data/blaze_outs/org_6A/summary.txt</code></p>
+</div>
+</div>
+</div>
+</div>
+<div id="tabset-1-7" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-7-tab">
+<figure class="panel-out figure" style="max-width:100%;">
+<div class="panel-imgs">
+<img src="images/processing/blaze_knee_org_6B.png" style="width:49.0%;" class="figure-img"><img src="images/processing/blaze_saturation_org_6B.png" style="width:49.0%;" class="figure-img">
+</div>
+<figcaption>
+<div>
+<code>data/blaze_outs/org_6B/knee_plot.png</code>
+</div>
+<div>
+<code>data/blaze_outs/org_6B/org_6B_saturation_curve.png</code>
+</div>
+</figcaption>
+</figure>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-8-contents" aria-controls="callout-8" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+BLAZE summary
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-8" class="callout-8-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<pre><code>
+
+----------------------stats of the putative barcodes--------------------------
+
+        Total number of reads: 
+            97,328,153
+        Reads with unambiguous polyT and adapter positions found:            
+            86,841,901 (89.23% of all reads)
+            70,623,580 in which all bases in the putative BC have Q&gt;=15
+        Failed Reads: 
+            no polyT and adapter positions found: 
+                6,466,245 (6.64% of all reads)
+            polyT and adapter positions found in both end (fail to determine strand): 
+                2,980,596 (3.06% of all reads)
+            multiple polyT and adapter found in one end
+                1,039,411 (1.07% of all reads)
+        -------------------------------------------------------------------------------
+
+
+Identified # of cells: 1381
+
+Total reads: 97328153
+Total reads in cells: 59405178 (61.04%)
+</code></pre>
+<p>File: <code>data/blaze_outs/org_6B/summary.txt</code></p>
+</div>
+</div>
+</div>
+</div>
+<div id="tabset-1-8" class="tab-pane" role="tabpanel" aria-labelledby="tabset-1-8-tab">
+<figure class="panel-out figure" style="max-width:100%;">
+<div class="panel-imgs">
+<img src="images/processing/blaze_knee_org_6C.png" style="width:49.0%;" class="figure-img"><img src="images/processing/blaze_saturation_org_6C.png" style="width:49.0%;" class="figure-img">
+</div>
+<figcaption>
+<div>
+<code>data/blaze_outs/org_6C/knee_plot.png</code>
+</div>
+<div>
+<code>data/blaze_outs/org_6C/org_6C_saturation_curve.png</code>
+</div>
+</figcaption>
+</figure>
+<div class="callout callout-style-default callout-note no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-9-contents" aria-controls="callout-9" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+BLAZE summary
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-9" class="callout-9-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<pre><code>
+
+----------------------stats of the putative barcodes--------------------------
+
+        Total number of reads: 
+            64,824,423
+        Reads with unambiguous polyT and adapter positions found:            
+            57,290,130 (88.38% of all reads)
+            43,181,309 in which all bases in the putative BC have Q&gt;=15
+        Failed Reads: 
+            no polyT and adapter positions found: 
+                5,249,783 (8.10% of all reads)
+            polyT and adapter positions found in both end (fail to determine strand): 
+                1,557,859 (2.40% of all reads)
+            multiple polyT and adapter found in one end
+                726,651 (1.12% of all reads)
+        -------------------------------------------------------------------------------
+
+
+Identified # of cells: 1357
+
+Total reads: 64824423
+Total reads in cells: 37906499 (58.48%)
+</code></pre>
+<p>File: <code>data/blaze_outs/org_6C/summary.txt</code></p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<section id="isoform-count-tables" class="level2">
+<h2 class="anchored" data-anchor-id="isoform-count-tables">Isoform count tables</h2>
+<p>FLAMES writes one isoform count matrix per organoid (oarfish). The notebook below turns each into a table of isoforms × cells, with every isoform named <code>&lt;transcript&gt;_&lt;gene symbol&gt;</code>.</p>
+<div class="callout callout-style-default callout-important no-icon callout-titled">
+<div class="callout-header d-flex align-content-center">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Novel genes
+</div>
+</div>
+<div class="callout-body-container callout-body">
+<p>Bambu reported 268,860 transcripts. 45,325 of them belong to 40,421 novel genes (<code>BambuGene…</code>), and these were <strong>left out</strong> of the isoform counts (<code>filter_bambu_Genes = TRUE</code> in the function below). This leaves 223,535 isoforms: GENCODE isoforms, 11,982 novel isoforms of annotated genes (<code>BambuTx…</code>; 56 of them in mitochondrial genes, removed later, see <a href="./proc_final_objects.html">Isoform assay and final objects</a>), and 11 transcripts of unstranded novel genes (<code>unstranded.Gene…</code>), which have isoform counts but no gene-level counts. Gene-level counts cover GENCODE genes only.</p>
+</div>
+</div>
+<div class="callout callout-style-default callout-tip no-icon callout-titled">
+<div class="callout-header d-flex align-content-center" data-bs-toggle="collapse" data-bs-target=".callout-11-contents" aria-controls="callout-11" aria-expanded="false" aria-label="Toggle callout">
+<div class="callout-icon-container">
+<i class="callout-icon no-icon"></i>
+</div>
+<div class="callout-title-container flex-fill">
+Code · make_isoform_count_matrix.qmd and process_oarfish_files_to_counts_matrix.R
+</div>
+<div class="callout-btn-toggle d-inline-block border-0 py-1 ps-1 pe-0 float-end"><i class="callout-toggle"></i></div>
+</div>
+<div id="callout-11" class="callout-11-contents callout-collapse collapse">
+<div class="callout-body-container callout-body">
+<div class="cell">
+<div class="cell-output-display">
+<table class="files-table" data-quarto-disable-processing="true">
+<tbody>
+<tr>
+<td>Script</td>
+<td>
+<code>analysis/add_isoform_counts/make_isoform_count_matrix.qmd</code>
+</td>
+</tr>
+<tr>
+<td>Run</td>
+<td>
+<pre class="run">quarto render analysis/add_isoform_counts/make_isoform_count_matrix.qmd --execute   # or run its chunks in R</pre>
+</td>
+</tr>
+<tr>
+<td>Makes</td>
+<td>
+<div>
+<div class="fp">
+<code>data/isoform_counts/gene_symbol_oarfish_org_1A_counts.csv</code>
+</div>
+</div>
+</td>
+</tr>
+<tr>
+<td>Note</td>
+<td>Shown for organoid 1A; one input set and one output table per organoid.</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="cell">
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>analysis/add_isoform_counts/make_isoform_count_matrix.qmd</strong></pre>
+</div>
+<div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(Seurat)</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(dbplyr)</span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(Matrix)</span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(here)</span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(qs)</span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyr)</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(gridExtra)</span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(here)</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(qs2)</span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(data.table)</span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="fu">source</span>(<span class="fu">here</span>(<span class="st">"code"</span>,<span class="st">"process_oarfish_files_to_counts_matrix.R"</span>))</span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a><span class="co"># ---- R Markdown ----</span></span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a><span class="co"># Example usage:</span></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a><span class="co"># List of sample names</span></span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a>sample_names <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"org_1A"</span>,</span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"org_1B"</span>,</span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"org_3A"</span>,</span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"org_3B"</span>,</span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"org_3C"</span>,</span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"org_6A"</span>,</span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"org_6B"</span>,</span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a>                  <span class="st">"org_6C"</span></span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>                  )</span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a><span class="co"># Loop through each sample and process the count files</span></span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (sample <span class="cf">in</span> sample_names) {</span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Use tryCatch to handle errors</span></span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">tryCatch</span>({</span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Call the function to process the sample</span></span>
+<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a>    <span class="fu">process_oarfish_files_to_counts_matrix</span>(</span>
+<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a>      <span class="at">sample_name =</span> sample,</span>
+<span id="cb9-33"><a href="#cb9-33" aria-hidden="true" tabindex="-1"></a>      <span class="at">resource_table_path =</span> <span class="fu">here</span>(<span class="st">"output"</span>, <span class="st">"isoform_gene_dict.csv"</span>),</span>
+<span id="cb9-34"><a href="#cb9-34" aria-hidden="true" tabindex="-1"></a>      <span class="at">output_dir =</span> <span class="fu">here</span>(<span class="st">"data"</span>,<span class="st">"isoform_counts"</span>),</span>
+<span id="cb9-35"><a href="#cb9-35" aria-hidden="true" tabindex="-1"></a>      <span class="at">input_dir =</span> here<span class="sc">::</span><span class="fu">here</span>(<span class="st">"data/flames_output/"</span>),</span>
+<span id="cb9-36"><a href="#cb9-36" aria-hidden="true" tabindex="-1"></a>      <span class="at">filter_bambu_Genes =</span> <span class="cn">TRUE</span></span>
+<span id="cb9-37"><a href="#cb9-37" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb9-38"><a href="#cb9-38" aria-hidden="true" tabindex="-1"></a>  }, <span class="at">error =</span> <span class="cf">function</span>(e) {</span>
+<span id="cb9-39"><a href="#cb9-39" aria-hidden="true" tabindex="-1"></a>    <span class="co"># Print the error message and exit the loop</span></span>
+<span id="cb9-40"><a href="#cb9-40" aria-hidden="true" tabindex="-1"></a>    <span class="fu">cat</span>(<span class="st">"Error processing sample:"</span>, sample, <span class="st">"</span><span class="sc">\n</span><span class="st">Error message:"</span>, e<span class="sc">$</span>message, <span class="st">"</span><span class="sc">\n</span><span class="st">Exiting loop.</span><span class="sc">\n</span><span class="st">"</span>)</span>
+<span id="cb9-41"><a href="#cb9-41" aria-hidden="true" tabindex="-1"></a>    <span class="fu">stop</span>(e)</span>
+<span id="cb9-42"><a href="#cb9-42" aria-hidden="true" tabindex="-1"></a>  })</span>
+<span id="cb9-43"><a href="#cb9-43" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+<div class="cell">
+<div class="code-with-filename">
+<div class="code-with-filename-file">
+<pre><strong>code/process_oarfish_files_to_counts_matrix.R</strong></pre>
+</div>
+<div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>process_oarfish_files_to_counts_matrix <span class="ot">&lt;-</span> <span class="cf">function</span>(sample_name, resource_table_path, output_dir, input_dir,</span>
+<span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>                                                   <span class="at">filter_bambu_Genes =</span> <span class="cn">TRUE</span>) {</span>
+<span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Load required libraries</span></span>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">library</span>(Matrix)</span>
+<span id="cb10-6"><a href="#cb10-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">library</span>(dplyr)</span>
+<span id="cb10-7"><a href="#cb10-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">library</span>(data.table)</span>
+<span id="cb10-8"><a href="#cb10-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-9"><a href="#cb10-9" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Read in the resource table (transcript_id, gene_id, gene_symbol)</span></span>
+<span id="cb10-10"><a href="#cb10-10" aria-hidden="true" tabindex="-1"></a>  combined_data <span class="ot">&lt;-</span> <span class="fu">fread</span>(resource_table_path)</span>
+<span id="cb10-11"><a href="#cb10-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-12"><a href="#cb10-12" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Define the file paths based on the sample name</span></span>
+<span id="cb10-13"><a href="#cb10-13" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Construct file paths</span></span>
+<span id="cb10-14"><a href="#cb10-14" aria-hidden="true" tabindex="-1"></a>  count_matrix_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(input_dir, <span class="fu">paste0</span>(sample_name, <span class="st">".count.mtx"</span>))</span>
+<span id="cb10-15"><a href="#cb10-15" aria-hidden="true" tabindex="-1"></a>  barcodes_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(input_dir, <span class="fu">paste0</span>(sample_name, <span class="st">".barcodes.txt"</span>))</span>
+<span id="cb10-16"><a href="#cb10-16" aria-hidden="true" tabindex="-1"></a>  features_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(input_dir, <span class="fu">paste0</span>(sample_name, <span class="st">".features.txt"</span>))</span>
+<span id="cb10-17"><a href="#cb10-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-18"><a href="#cb10-18" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Read the data</span></span>
+<span id="cb10-19"><a href="#cb10-19" aria-hidden="true" tabindex="-1"></a>  counts <span class="ot">&lt;-</span> <span class="fu">readMM</span>(count_matrix_path)</span>
+<span id="cb10-20"><a href="#cb10-20" aria-hidden="true" tabindex="-1"></a>  barcodes <span class="ot">&lt;-</span> <span class="fu">readLines</span>(barcodes_path)</span>
+<span id="cb10-21"><a href="#cb10-21" aria-hidden="true" tabindex="-1"></a>  features <span class="ot">&lt;-</span> <span class="fu">read.delim</span>(features_path, <span class="at">header =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb10-22"><a href="#cb10-22" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-23"><a href="#cb10-23" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Transpose the matrix if needed (for Seurat compatibility)</span></span>
+<span id="cb10-24"><a href="#cb10-24" aria-hidden="true" tabindex="-1"></a>  counts <span class="ot">&lt;-</span> <span class="fu">t</span>(counts)</span>
+<span id="cb10-25"><a href="#cb10-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-26"><a href="#cb10-26" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Set row and column names</span></span>
+<span id="cb10-27"><a href="#cb10-27" aria-hidden="true" tabindex="-1"></a>  <span class="fu">rownames</span>(counts) <span class="ot">&lt;-</span> features<span class="sc">$</span>V1</span>
+<span id="cb10-28"><a href="#cb10-28" aria-hidden="true" tabindex="-1"></a>  <span class="fu">colnames</span>(counts) <span class="ot">&lt;-</span> barcodes</span>
+<span id="cb10-29"><a href="#cb10-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-30"><a href="#cb10-30" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Convert to a data frame</span></span>
+<span id="cb10-31"><a href="#cb10-31" aria-hidden="true" tabindex="-1"></a>  counts_df <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(counts)</span>
+<span id="cb10-32"><a href="#cb10-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-33"><a href="#cb10-33" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Add transcript_id as the first column</span></span>
+<span id="cb10-34"><a href="#cb10-34" aria-hidden="true" tabindex="-1"></a>  counts_df<span class="sc">$</span>transcript_id <span class="ot">&lt;-</span> <span class="fu">rownames</span>(counts_df)</span>
+<span id="cb10-35"><a href="#cb10-35" aria-hidden="true" tabindex="-1"></a>  counts_df <span class="ot">&lt;-</span> counts_df[, <span class="fu">c</span>(<span class="fu">ncol</span>(counts_df), <span class="dv">1</span><span class="sc">:</span>(<span class="fu">ncol</span>(counts_df)<span class="sc">-</span><span class="dv">1</span>))]</span>
+<span id="cb10-36"><a href="#cb10-36" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-37"><a href="#cb10-37" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Merge with the resource table to add gene symbols</span></span>
+<span id="cb10-38"><a href="#cb10-38" aria-hidden="true" tabindex="-1"></a>  df_genesymbol <span class="ot">&lt;-</span> counts_df <span class="sc">%&gt;%</span></span>
+<span id="cb10-39"><a href="#cb10-39" aria-hidden="true" tabindex="-1"></a>    <span class="fu">left_join</span>(combined_data, <span class="at">by =</span> <span class="st">"transcript_id"</span>)</span>
+<span id="cb10-40"><a href="#cb10-40" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-41"><a href="#cb10-41" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Optionally filter out any gene_id containing "BambuGene"</span></span>
+<span id="cb10-42"><a href="#cb10-42" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> (filter_bambu_Genes) {</span>
+<span id="cb10-43"><a href="#cb10-43" aria-hidden="true" tabindex="-1"></a>    df_genesymbol <span class="ot">&lt;-</span> df_genesymbol <span class="sc">%&gt;%</span></span>
+<span id="cb10-44"><a href="#cb10-44" aria-hidden="true" tabindex="-1"></a>      dplyr<span class="sc">::</span><span class="fu">filter</span>(<span class="sc">!</span><span class="fu">grepl</span>(<span class="st">"BambuGene"</span>, gene_id, <span class="at">fixed =</span> <span class="cn">TRUE</span>))</span>
+<span id="cb10-45"><a href="#cb10-45" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb10-46"><a href="#cb10-46" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-47"><a href="#cb10-47" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Remove the gene_id column and reorder the columns</span></span>
+<span id="cb10-48"><a href="#cb10-48" aria-hidden="true" tabindex="-1"></a>  df_genesymbol<span class="sc">$</span>gene_id <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb10-49"><a href="#cb10-49" aria-hidden="true" tabindex="-1"></a>  df_genesymbol <span class="ot">&lt;-</span> df_genesymbol[, <span class="fu">c</span>(<span class="fu">ncol</span>(df_genesymbol), <span class="dv">1</span><span class="sc">:</span>(<span class="fu">ncol</span>(df_genesymbol)<span class="sc">-</span><span class="dv">1</span>))]</span>
+<span id="cb10-50"><a href="#cb10-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-51"><a href="#cb10-51" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Update row names to include gene symbol instead of transcript_id</span></span>
+<span id="cb10-52"><a href="#cb10-52" aria-hidden="true" tabindex="-1"></a>  <span class="fu">rownames</span>(df_genesymbol) <span class="ot">&lt;-</span> <span class="fu">paste0</span>(df_genesymbol<span class="sc">$</span>transcript_id, <span class="st">"_"</span>, df_genesymbol<span class="sc">$</span>gene_symbol)</span>
+<span id="cb10-53"><a href="#cb10-53" aria-hidden="true" tabindex="-1"></a>  df_genesymbol<span class="sc">$</span>transcript_id <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb10-54"><a href="#cb10-54" aria-hidden="true" tabindex="-1"></a>  df_genesymbol<span class="sc">$</span>gene_symbol <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb10-55"><a href="#cb10-55" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-56"><a href="#cb10-56" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Write the output to a CSV file</span></span>
+<span id="cb10-57"><a href="#cb10-57" aria-hidden="true" tabindex="-1"></a>  output_path <span class="ot">&lt;-</span> <span class="fu">file.path</span>(output_dir, <span class="fu">paste0</span>(<span class="st">"gene_symbol_oarfish_"</span>, sample_name, <span class="st">"_counts.csv"</span>))</span>
+<span id="cb10-58"><a href="#cb10-58" aria-hidden="true" tabindex="-1"></a>  <span class="fu">fwrite</span>(df_genesymbol, output_path, <span class="at">row.names =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb10-59"><a href="#cb10-59" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb10-60"><a href="#cb10-60" aria-hidden="true" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="st">"Processed sample:"</span>, sample_name, <span class="st">"</span><span class="sc">\n</span><span class="st">Output saved to:"</span>, output_path, <span class="st">"</span><span class="sc">\n</span><span class="st">"</span>)</span>
+<span id="cb10-61"><a href="#cb10-61" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+
+</section>
+
+</main> <!-- /main -->
+<script id="quarto-html-after-body" type="application/javascript">
+window.document.addEventListener("DOMContentLoaded", function (event) {
+  const toggleBodyColorMode = (bsSheetEl) => {
+    const mode = bsSheetEl.getAttribute("data-mode");
+    const bodyEl = window.document.querySelector("body");
+    if (mode === "dark") {
+      bodyEl.classList.add("quarto-dark");
+      bodyEl.classList.remove("quarto-light");
+    } else {
+      bodyEl.classList.add("quarto-light");
+      bodyEl.classList.remove("quarto-dark");
+    }
+  }
+  const toggleBodyColorPrimary = () => {
+    const bsSheetEl = window.document.querySelector("link#quarto-bootstrap");
+    if (bsSheetEl) {
+      toggleBodyColorMode(bsSheetEl);
+    }
+  }
+  toggleBodyColorPrimary();  
+  const icon = "";
+  const anchorJS = new window.AnchorJS();
+  anchorJS.options = {
+    placement: 'right',
+    icon: icon
+  };
+  anchorJS.add('.anchored');
+  const isCodeAnnotation = (el) => {
+    for (const clz of el.classList) {
+      if (clz.startsWith('code-annotation-')) {                     
+        return true;
+      }
+    }
+    return false;
+  }
+  const clipboard = new window.ClipboardJS('.code-copy-button', {
+    text: function(trigger) {
+      const codeEl = trigger.previousElementSibling.cloneNode(true);
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+  });
+  clipboard.on('success', function(e) {
+    // button target
+    const button = e.trigger;
+    // don't keep focus
+    button.blur();
+    // flash "checked"
+    button.classList.add('code-copy-button-checked');
+    var currentTitle = button.getAttribute("title");
+    button.setAttribute("title", "Copied!");
+    let tooltip;
+    if (window.bootstrap) {
+      button.setAttribute("data-bs-toggle", "tooltip");
+      button.setAttribute("data-bs-placement", "left");
+      button.setAttribute("data-bs-title", "Copied!");
+      tooltip = new bootstrap.Tooltip(button, 
+        { trigger: "manual", 
+          customClass: "code-copy-button-tooltip",
+          offset: [0, -8]});
+      tooltip.show();    
+    }
+    setTimeout(function() {
+      if (tooltip) {
+        tooltip.hide();
+        button.removeAttribute("data-bs-title");
+        button.removeAttribute("data-bs-toggle");
+        button.removeAttribute("data-bs-placement");
+      }
+      button.setAttribute("title", currentTitle);
+      button.classList.remove('code-copy-button-checked');
+    }, 1000);
+    // clear code selection
+    e.clearSelection();
+  });
+    var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+    var mailtoRegex = new RegExp(/^mailto:/);
+      var filterRegex = new RegExp('/' + window.location.host + '/');
+    var isInternal = (href) => {
+        return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+    }
+    // Inspect non-navigation links and adorn them if external
+ 	var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool)');
+    for (var i=0; i<links.length; i++) {
+      const link = links[i];
+      if (!isInternal(link.href)) {
+        // undo the damage that might have been done by quarto-nav.js in the case of
+        // links that we want to consider external
+        if (link.dataset.originalHref !== undefined) {
+          link.href = link.dataset.originalHref;
+        }
+      }
+    }
+  function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+    const config = {
+      allowHTML: true,
+      maxWidth: 500,
+      delay: 100,
+      arrow: false,
+      appendTo: function(el) {
+          return el.parentElement;
+      },
+      interactive: true,
+      interactiveBorder: 10,
+      theme: 'quarto',
+      placement: 'bottom-start',
+    };
+    if (contentFn) {
+      config.content = contentFn;
+    }
+    if (onTriggerFn) {
+      config.onTrigger = onTriggerFn;
+    }
+    if (onUntriggerFn) {
+      config.onUntrigger = onUntriggerFn;
+    }
+    window.tippy(el, config); 
+  }
+  const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+  for (var i=0; i<noterefs.length; i++) {
+    const ref = noterefs[i];
+    tippyHover(ref, function() {
+      // use id or data attribute instead here
+      let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+      try { href = new URL(href).hash; } catch {}
+      const id = href.replace(/^#\/?/, "");
+      const note = window.document.getElementById(id);
+      if (note) {
+        return note.innerHTML;
+      } else {
+        return "";
+      }
+    });
+  }
+  const xrefs = window.document.querySelectorAll('a.quarto-xref');
+  const processXRef = (id, note) => {
+    // Strip column container classes
+    const stripColumnClz = (el) => {
+      el.classList.remove("page-full", "page-columns");
+      if (el.children) {
+        for (const child of el.children) {
+          stripColumnClz(child);
+        }
+      }
+    }
+    stripColumnClz(note)
+    if (id === null || id.startsWith('sec-')) {
+      // Special case sections, only their first couple elements
+      const container = document.createElement("div");
+      if (note.children && note.children.length > 2) {
+        container.appendChild(note.children[0].cloneNode(true));
+        for (let i = 1; i < note.children.length; i++) {
+          const child = note.children[i];
+          if (child.tagName === "P" && child.innerText === "") {
+            continue;
+          } else {
+            container.appendChild(child.cloneNode(true));
+            break;
+          }
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(container);
+        }
+        return container.innerHTML
+      } else {
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        return note.innerHTML;
+      }
+    } else {
+      // Remove any anchor links if they are present
+      const anchorLink = note.querySelector('a.anchorjs-link');
+      if (anchorLink) {
+        anchorLink.remove();
+      }
+      if (window.Quarto?.typesetMath) {
+        window.Quarto.typesetMath(note);
+      }
+      // TODO in 1.5, we should make sure this works without a callout special case
+      if (note.classList.contains("callout")) {
+        return note.outerHTML;
+      } else {
+        return note.innerHTML;
+      }
+    }
+  }
+  for (var i=0; i<xrefs.length; i++) {
+    const xref = xrefs[i];
+    tippyHover(xref, undefined, function(instance) {
+      instance.disable();
+      let url = xref.getAttribute('href');
+      let hash = undefined; 
+      if (url.startsWith('#')) {
+        hash = url;
+      } else {
+        try { hash = new URL(url).hash; } catch {}
+      }
+      if (hash) {
+        const id = hash.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note !== null) {
+          try {
+            const html = processXRef(id, note.cloneNode(true));
+            instance.setContent(html);
+          } finally {
+            instance.enable();
+            instance.show();
+          }
+        } else {
+          // See if we can fetch this
+          fetch(url.split('#')[0])
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.getElementById(id);
+            if (note !== null) {
+              const html = processXRef(id, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      } else {
+        // See if we can fetch a full url (with no hash to target)
+        // This is a special case and we should probably do some content thinning / targeting
+        fetch(url)
+        .then(res => res.text())
+        .then(html => {
+          const parser = new DOMParser();
+          const htmlDoc = parser.parseFromString(html, "text/html");
+          const note = htmlDoc.querySelector('main.content');
+          if (note !== null) {
+            // This should only happen for chapter cross references
+            // (since there is no id in the URL)
+            // remove the first header
+            if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+              note.children[0].remove();
+            }
+            const html = processXRef(null, note);
+            instance.setContent(html);
+          } 
+        }).finally(() => {
+          instance.enable();
+          instance.show();
+        });
+      }
+    }, function(instance) {
+    });
+  }
+      let selectedAnnoteEl;
+      const selectorForAnnotation = ( cell, annotation) => {
+        let cellAttr = 'data-code-cell="' + cell + '"';
+        let lineAttr = 'data-code-annotation="' +  annotation + '"';
+        const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+        return selector;
+      }
+      const selectCodeLines = (annoteEl) => {
+        const doc = window.document;
+        const targetCell = annoteEl.getAttribute("data-target-cell");
+        const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+        const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+        const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+        const lineIds = lines.map((line) => {
+          return targetCell + "-" + line;
+        })
+        let top = null;
+        let height = null;
+        let parent = null;
+        if (lineIds.length > 0) {
+            //compute the position of the single el (top and bottom and make a div)
+            const el = window.document.getElementById(lineIds[0]);
+            top = el.offsetTop;
+            height = el.offsetHeight;
+            parent = el.parentElement.parentElement;
+          if (lineIds.length > 1) {
+            const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+            const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+            height = bottom - top;
+          }
+          if (top !== null && height !== null && parent !== null) {
+            // cook up a div (if necessary) and position it 
+            let div = window.document.getElementById("code-annotation-line-highlight");
+            if (div === null) {
+              div = window.document.createElement("div");
+              div.setAttribute("id", "code-annotation-line-highlight");
+              div.style.position = 'absolute';
+              parent.appendChild(div);
+            }
+            div.style.top = top - 2 + "px";
+            div.style.height = height + 4 + "px";
+            div.style.left = 0;
+            let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+            if (gutterDiv === null) {
+              gutterDiv = window.document.createElement("div");
+              gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+              gutterDiv.style.position = 'absolute';
+              const codeCell = window.document.getElementById(targetCell);
+              const gutter = codeCell.querySelector('.code-annotation-gutter');
+              gutter.appendChild(gutterDiv);
+            }
+            gutterDiv.style.top = top - 2 + "px";
+            gutterDiv.style.height = height + 4 + "px";
+          }
+          selectedAnnoteEl = annoteEl;
+        }
+      };
+      const unselectCodeLines = () => {
+        const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+        elementsIds.forEach((elId) => {
+          const div = window.document.getElementById(elId);
+          if (div) {
+            div.remove();
+          }
+        });
+        selectedAnnoteEl = undefined;
+      };
+        // Handle positioning of the toggle
+    window.addEventListener(
+      "resize",
+      throttle(() => {
+        elRect = undefined;
+        if (selectedAnnoteEl) {
+          selectCodeLines(selectedAnnoteEl);
+        }
+      }, 10)
+    );
+    function throttle(fn, ms) {
+    let throttle = false;
+    let timer;
+      return (...args) => {
+        if(!throttle) { // first call gets through
+            fn.apply(this, args);
+            throttle = true;
+        } else { // all the others get throttled
+            if(timer) clearTimeout(timer); // cancel #2
+            timer = setTimeout(() => {
+              fn.apply(this, args);
+              timer = throttle = false;
+            }, ms);
+        }
+      };
+    }
+      // Attach click handler to the DT
+      const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+      for (const annoteDlNode of annoteDls) {
+        annoteDlNode.addEventListener('click', (event) => {
+          const clickedEl = event.target;
+          if (clickedEl !== selectedAnnoteEl) {
+            unselectCodeLines();
+            const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+            if (activeEl) {
+              activeEl.classList.remove('code-annotation-active');
+            }
+            selectCodeLines(clickedEl);
+            clickedEl.classList.add('code-annotation-active');
+          } else {
+            // Unselect the line
+            unselectCodeLines();
+            clickedEl.classList.remove('code-annotation-active');
+          }
+        });
+      }
+  const findCites = (el) => {
+    const parentEl = el.parentElement;
+    if (parentEl) {
+      const cites = parentEl.dataset.cites;
+      if (cites) {
+        return {
+          el,
+          cites: cites.split(' ')
+        };
+      } else {
+        return findCites(el.parentElement)
+      }
+    } else {
+      return undefined;
+    }
+  };
+  var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+  for (var i=0; i<bibliorefs.length; i++) {
+    const ref = bibliorefs[i];
+    const citeInfo = findCites(ref);
+    if (citeInfo) {
+      tippyHover(citeInfo.el, function() {
+        var popup = window.document.createElement('div');
+        citeInfo.cites.forEach(function(cite) {
+          var citeDiv = window.document.createElement('div');
+          citeDiv.classList.add('hanging-indent');
+          citeDiv.classList.add('csl-entry');
+          var biblioDiv = window.document.getElementById('ref-' + cite);
+          if (biblioDiv) {
+            citeDiv.innerHTML = biblioDiv.innerHTML;
+          }
+          popup.appendChild(citeDiv);
+        });
+        return popup.innerHTML;
+      });
+    }
+  }
+});
+</script>
+<nav class="page-navigation">
+  <div class="nav-page nav-page-previous">
+      <a href="./index.html" class="pagination-link" aria-label="Home">
+        <i class="bi bi-arrow-left-short"></i> <span class="nav-page-text">Home</span>
+      </a>          
+  </div>
+  <div class="nav-page nav-page-next">
+      <a href="./proc_qc.html" class="pagination-link" aria-label="Quality control">
+        <span class="nav-page-text">Quality control</span> <i class="bi bi-arrow-right-short"></i>
+      </a>
+  </div>
+</nav>
+</div> <!-- /content -->
+
+
+
+
+</body></html>
